@@ -13,7 +13,11 @@ from . import (
     data_source_router,
     notification_router,
     voice_router,
-    insights_router
+    insights_router,
+    document_chat_router,
+    notes_router,
+    ocr_router,
+    scraper_router
 )
 
 __all__ = [
@@ -30,5 +34,9 @@ __all__ = [
     "data_source_router",
     "notification_router",
     "voice_router",
-    "insights_router"
+    "insights_router",
+    "document_chat_router",
+    "notes_router",
+    "ocr_router",
+    "scraper_router"
 ]

@@ -43,6 +43,7 @@ import { DataSourceRequestPage } from "./pages/admin/DataSourceRequestPage";
 import { DataSourceApprovalPage } from "./pages/admin/DataSourceApprovalPage";
 import { ActiveSourcesPage } from "./pages/admin/ActiveSourcesPage";
 import { MyDataSourceRequestsPage } from "./pages/admin/MyDataSourceRequestsPage";
+import ScraperDashboard from "./pages/admin/ScraperDashboard";
 
 // Bookmark Page
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -289,6 +290,15 @@ const App = () => {
               element={
                 <ProtectedRoute allowedRoles={["developer"]}>
                   <SystemHealthPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="scraper"
+              element={
+                <ProtectedRoute allowedRoles={ADMIN_ROLES}>
+                  <ScraperDashboard />
                 </ProtectedRoute>
               }
             />

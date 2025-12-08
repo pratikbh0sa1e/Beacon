@@ -46,7 +46,12 @@ const menuItems = [
     icon: FileSearch,
     label: "OCR Review",
     path: "/ocr-review",
-    roles: ["developer", "ministry_admin", "university_admin", "document_officer"],
+    roles: [
+      "developer",
+      "ministry_admin",
+      "university_admin",
+      "document_officer",
+    ],
   },
   {
     icon: Users,
@@ -71,6 +76,12 @@ const menuItems = [
     label: "System Health",
     path: "/admin/system",
     roles: ["developer"],
+  },
+  {
+    icon: Database,
+    label: "Document Scraper",
+    path: "/admin/scraper",
+    roles: ADMIN_ROLES,
   },
   { icon: HelpCircle, label: "Get Support", path: "/support", roles: [] },
 ];

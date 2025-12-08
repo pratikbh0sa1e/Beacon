@@ -19,7 +19,8 @@ from backend.routers import (
     insights_router,
     document_chat_router,
     notes_router,
-    ocr_router
+    ocr_router,
+    scraper_router
 )
 from backend.init_developer import initialize_developer_account
 from Agent.data_ingestion.scheduler import start_scheduler
@@ -93,6 +94,7 @@ app.include_router(insights_router.router, tags=["insights"])
 app.include_router(document_chat_router.router, tags=["document-chat"])
 app.include_router(notes_router.router, tags=["notes"])
 app.include_router(ocr_router.router, prefix="/ocr", tags=["ocr"])
+app.include_router(scraper_router.router, prefix="/scraper", tags=["real-time-scraper"])
 
 @app.get("/")
 async def root():
@@ -110,7 +112,8 @@ async def root():
             "audit": "/audit",
             "data_sources": "/data-sources",
             "notifications": "/notifications",
-            "insights": "/insights"
+            "insights": "/insights",
+            "scraper": "/scraper"
         },
         "documentation": "/docs"
     }

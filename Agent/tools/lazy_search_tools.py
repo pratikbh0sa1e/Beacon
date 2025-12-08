@@ -31,6 +31,7 @@ lazy_embedder = LazyEmbedder()
 pgvector_store = PGVectorStore()
 
 
+
 def search_documents_lazy(query: str, top_k: int = 5, user_role: Optional[str] = None, user_institution_id: Optional[int] = None) -> str:
     """
     Lazy RAG search with role-based filtering using pgvector

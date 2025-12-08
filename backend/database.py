@@ -573,6 +573,39 @@ class DocumentChatParticipant(Base):
     user = relationship("User", foreign_keys=[user_id])
 
 
+class ScraperLog(Base):
+    """Log real-time scraping events for monitoring and analytics"""
+    __tablename__ = "scraper_logs"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    
+    # Query details
+    query = Column(String(500), nullable=False, index=True)
+    source = Column(String(50), nullable=False, index=True)  # moe, etc.
+    
+    # Results
+    pdfs_found = Column(Integer, default=0)
+    pdfs_processed = Column(Integer, default=0)
+    from_cache = Column(Boolean, default=False, index=True)
+    
+    # Performance
+    processing_time = Column(Float, nullable=True)
+    
+    # Status
+    status = Column(String(50), nullable=False, index=True)  # success, failed, partial
+    error_message = Column(Text, nullable=True)
+    
+    # Metadata (renamed to avoid SQLAlchemy conflict)
+    scraper_metadata = Column(JSONB, nullable=True)
+    
+    # Timestamp
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False, index=True)
+    
+    # Relationships
+    user = relationship("User", foreign_keys=[user_id])
+
+
 def get_db():
     """Database session dependency"""
     db = SessionLocal()
