@@ -144,6 +144,16 @@ class Document(Base):
     ocr_status = Column(String(20), nullable=True, index=True)  # pending, processing, completed, failed, needs_review
     ocr_confidence = Column(Float, nullable=True)
     
+    # Scraping provenance
+    scraped_from_url = Column(String(500), nullable=True)
+    file_hash = Column(String(64), nullable=True, index=True)  # SHA256 for deduplication
+    
+    # Version tracking
+    document_family_id = Column(Integer, ForeignKey("document_families.id"), nullable=True, index=True)
+    version_number = Column(Float, default=1.0, nullable=False)
+    version_date = Column(Date, nullable=True, index=True)
+    is_latest_version = Column(Boolean, default=True, nullable=False, index=True)
+    
     # Relationships
     doc_metadata_rel = relationship(
         "DocumentMetadata",
@@ -166,6 +176,7 @@ class Document(Base):
     )
     
     institution = relationship("Institution")
+    family = relationship("DocumentFamily", back_populates="documents")
     
     # Performance indexes for frequently queried columns
     __table_args__ = (
@@ -175,6 +186,10 @@ class Document(Base):
         Index('idx_doc_uploaded_at', 'uploaded_at'),
         Index('idx_doc_institution', 'institution_id'),
         Index('idx_doc_requires_moe', 'requires_moe_approval'),
+        Index('idx_doc_file_hash', 'file_hash'),
+        Index('idx_doc_family', 'document_family_id'),
+        Index('idx_doc_version_date', 'version_date'),
+        Index('idx_doc_is_latest', 'is_latest_version'),
     )
 
 
@@ -221,6 +236,36 @@ class DocumentMetadata(Base):
         Index('idx_meta_updated_at', 'updated_at'),
         Index('idx_meta_embedding_status', 'embedding_status'),
         Index('idx_meta_metadata_status', 'metadata_status'),
+    )
+
+
+class DocumentFamily(Base):
+    """
+    Groups related documents (different versions of same policy/circular)
+    Enables version tracking and comparison
+    """
+    __tablename__ = "document_families"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    canonical_title = Column(String(500), nullable=False, index=True)
+    category = Column(String(100), nullable=True, index=True)  # 'policy', 'circular', 'notification', 'regulation'
+    ministry = Column(String(200), nullable=True, index=True)  # 'moe', 'ugc', 'aicte'
+    
+    # For semantic similarity matching
+    family_centroid_embedding = Column(Vector(1024), nullable=True)
+    
+    # Timestamps
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    
+    # Relationships
+    documents = relationship("Document", back_populates="family")
+    
+    # Indexes
+    __table_args__ = (
+        Index('idx_families_category', 'category'),
+        Index('idx_families_ministry', 'ministry'),
+        Index('idx_families_title', 'canonical_title'),
     )
 
 

@@ -95,10 +95,11 @@ class PGVectorStore:
         user_role: Optional[str] = None,
         user_institution_id: Optional[int] = None,
         document_id_filter: Optional[int] = None,
+        filters: Optional[Dict] = None,
         db: Optional[Session] = None
     ) -> List[Dict]:
         """
-        Search for similar embeddings with role-based filtering
+        Search for similar embeddings with role-based filtering and year filtering
         
         Args:
             query_embedding: Query embedding vector
@@ -106,6 +107,7 @@ class PGVectorStore:
             user_role: User's role for filtering
             user_institution_id: User's institution ID
             document_id_filter: Optional document ID to search within only
+            filters: Optional filters dict (e.g., {"years": [2018, 2021], "is_latest_version": True})
             db: Optional database session
         
         Returns:
@@ -126,15 +128,19 @@ class PGVectorStore:
             
             # Apply role-based filtering
             if user_role:
-                filters = self._build_role_filters(user_role, user_institution_id)
-                if filters is not None:
-                    query = query.filter(filters)
+                role_filters = self._build_role_filters(user_role, user_institution_id)
+                if role_filters is not None:
+                    query = query.filter(role_filters)
             
             # Filter by approval status (approved or pending only)
             # Draft, rejected, and changes_requested documents are NOT searchable
             query = query.filter(
                 DocumentEmbedding.approval_status.in_(['approved', 'pending'])
             )
+            
+            # Apply additional filters (year, latest version, etc.)
+            if filters:
+                query = self._apply_additional_filters(query, filters, db)
             
             # Perform vector similarity search using cosine distance
             # pgvector uses <=> for cosine distance
@@ -171,6 +177,44 @@ class PGVectorStore:
         finally:
             if close_db:
                 db.close()
+    
+    def _apply_additional_filters(self, query, filters: Dict, db: Session):
+        """
+        Apply additional filters like year filtering and latest version
+        
+        Args:
+            query: SQLAlchemy query
+            filters: Dict with filter criteria (e.g., {"years": [2018, 2021], "is_latest_version": True})
+            db: Database session
+        
+        Returns:
+            Modified query
+        """
+        from backend.database import Document
+        from sqlalchemy import extract
+        
+        # Year filtering
+        if 'years' in filters and filters['years']:
+            years = filters['years']
+            logger.info(f"Applying year filter: {years}")
+            
+            # Join with Document table to access version_date
+            query = query.join(Document, DocumentEmbedding.document_id == Document.id)
+            
+            # Filter by year from version_date
+            query = query.filter(
+                extract('year', Document.version_date).in_(years)
+            )
+        
+        # Latest version filtering
+        if filters.get('is_latest_version'):
+            from backend.database import Document
+            if not query._join_entities:  # Only join if not already joined
+                query = query.join(Document, DocumentEmbedding.document_id == Document.id)
+            query = query.filter(Document.is_latest_version == True)
+            logger.info("Applying latest version filter")
+        
+        return query
     
     def _build_role_filters(self, user_role: str, user_institution_id: Optional[int]):
         """
