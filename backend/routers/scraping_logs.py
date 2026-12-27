@@ -1,15 +1,28 @@
 """
 API endpoints for scraping logs
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
 
 from Agent.web_scraping.local_storage import LocalStorage
 from Agent.web_scraping.scraping_logger import ScrapingLogger
+from backend.routers.auth_router import get_current_user
+from backend.constants.roles import DEVELOPER, MINISTRY_ADMIN, UNIVERSITY_ADMIN
 
-router = APIRouter(prefix="/api/scraping-logs", tags=["scraping-logs"])
+
+def _require_admin(current_user=Depends(get_current_user)):
+    if current_user.role not in (DEVELOPER, MINISTRY_ADMIN, UNIVERSITY_ADMIN):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user
+
+
+router = APIRouter(
+    prefix="/api/scraping-logs",
+    tags=["scraping-logs"],
+    dependencies=[Depends(_require_admin)],
+)
 
 # Initialize storage and logger
 storage = LocalStorage()

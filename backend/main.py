@@ -87,18 +87,24 @@ async def add_process_time_header(request: Request, call_next):
     
     return response
 
-# CORS middleware
+# CORS middleware — avoid invalid wildcard string with allow_credentials=True
+_cors_origins = [
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3000",
+    "http://127.0.0.1:3001",
+    "https://beacon-67.vercel.app",  # Production Vercel deployment
+]
+_frontend_url = os.getenv("FRONTEND_URL")
+if _frontend_url and _frontend_url.rstrip("/") not in _cors_origins:
+    _cors_origins.append(_frontend_url.rstrip("/"))
+_cors_origin_regex = os.getenv("CORS_ORIGIN_REGEX") or None
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://localhost:3001",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:3001",
-        "https://beacon-67.vercel.app",  # Production Vercel deployment
-        "https://*.vercel.app",  # Allow other Vercel deployments
-    ],
+    allow_origins=_cors_origins,
+    allow_origin_regex=_cors_origin_regex,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -153,10 +159,21 @@ async def root():
 
 @app.get("/health")
 @app.head("/health")
-async def health_check():
+def health_check():
+    from sqlalchemy import text
+    from backend.database import SessionLocal
+    db_status = "connected"
+    try:
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+        finally:
+            db.close()
+    except Exception:
+        db_status = "disconnected"
     return {
-        "status": "healthy",
-        "database": "connected",
+        "status": "healthy" if db_status == "connected" else "degraded",
+        "database": db_status,
         "services": ["auth", "documents", "chat", "approvals", "data-sources", "insights"]
     }
 

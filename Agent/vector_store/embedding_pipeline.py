@@ -92,6 +92,7 @@ class EmbeddingPipeline:
             "doc_hash": doc_hash,
             "num_chunks": len(chunks),
             "num_embeddings": len(embeddings),
+            "chunk_texts": chunk_texts,
             "embeddings": embeddings,
             "chunk_metadata": chunk_metadata,
             "storage": "pgvector"

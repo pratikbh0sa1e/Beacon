@@ -32,54 +32,39 @@ def hash_password(password: str) -> str:
 
 
 def initialize_demo_account():
-    """
-    Create demo account for testing purposes
-    
-    Demo Account Details:
-    - Email: demo@beacon.system
-    - Password: demo123
-    - Role: student (safe role with limited permissions)
-    - Pre-approved for immediate access
-    """
+    """Create demo account only when ENABLE_DEMO_ACCOUNT=true."""
+    if os.getenv("ENABLE_DEMO_ACCOUNT", "false").lower() != "true":
+        return
+
+    demo_password = os.getenv("DEMO_ACCOUNT_PASSWORD")
+    if not demo_password:
+        print("⚠ ENABLE_DEMO_ACCOUNT=true but DEMO_ACCOUNT_PASSWORD is not set; skipping demo account creation")
+        return
+
     db: Session = SessionLocal()
     
     try:
-        # Check if demo account exists
         demo_user = db.query(User).filter(User.email == "demo@beacon.system").first()
         
         if demo_user:
-            print("✓ Demo account already exists")
-            print("  Email: demo@beacon.system")
-            print("  Password: demo123")
+            print("✓ Demo account already exists (demo@beacon.system)")
             return
         
-        # Create demo account with simple password
-        demo_password = "demo123"
         password_hash = hash_password(demo_password)
         
         demo_user = User(
             name="Demo User",
             email="demo@beacon.system",
             password_hash=password_hash,
-            role=STUDENT,  # Safe role for demo
+            role=STUDENT,
             institution_id=None,
-            approved=True,  # Pre-approved for immediate access
-            email_verified=True  # Pre-verified for convenience
+            approved=True,
+            email_verified=True
         )
         
         db.add(demo_user)
         db.commit()
-        
-        print("\n" + "="*60)
-        print("🎯 DEMO ACCOUNT CREATED")
-        print("="*60)
-        print(f"Email: demo@beacon.system")
-        print(f"Password: demo123")
-        print(f"Role: Student")
-        print("="*60)
-        print("✅ Account is pre-approved and ready to use!")
-        print("🔓 Use this for testing and demonstrations")
-        print("="*60 + "\n")
+        print("✓ Demo account created (demo@beacon.system)")
         
     except Exception as e:
         print(f"❌ Error creating demo account: {str(e)}")
@@ -112,8 +97,9 @@ def initialize_developer_account():
             print("  To reset password, set RESET_DEVELOPER_PASSWORD=true in .env")
             return
         
-        # Generate secure password
-        password = generate_secure_password(32)
+        # Prefer env-supplied password so plaintext secrets are never printed to logs
+        is_prod = bool(os.getenv("RENDER")) or os.getenv("ENVIRONMENT", "").lower() == "production"
+        password = os.getenv("DEVELOPER_PASSWORD") or generate_secure_password(32)
         password_hash = hash_password(password)
         
         if developer and reset_password:
@@ -121,15 +107,9 @@ def initialize_developer_account():
             developer.password_hash = password_hash
             db.commit()
             
-            print("\n" + "="*80)
-            print("🔄 DEVELOPER PASSWORD RESET")
-            print("="*80)
-            print(f"Username: root@beacon.system")
-            print(f"New Password: {password}")
-            print("="*80)
-            print("⚠️  IMPORTANT: Save this password securely!")
-            print("⚠️  Remove RESET_DEVELOPER_PASSWORD=true from .env after saving")
-            print("="*80 + "\n")
+            print("🔄 Developer password reset (root@beacon.system)")
+            if not is_prod and not os.getenv("DEVELOPER_PASSWORD"):
+                print(f"   New Password: {password}")
             
         else:
             # Create new developer account
@@ -137,24 +117,18 @@ def initialize_developer_account():
                 name="System Administrator",
                 email="root@beacon.system",
                 password_hash=password_hash,
-                role=DEVELOPER,  # Use constant instead of hardcoded string
+                role=DEVELOPER,
                 institution_id=None,
                 approved=True,
-                email_verified=True  # Pre-verified for convenience
+                email_verified=True
             )
             
             db.add(developer)
             db.commit()
             
-            print("\n" + "="*80)
-            print("🔐 DEVELOPER ACCOUNT CREATED")
-            print("="*80)
-            print(f"Username: root@beacon.system")
-            print(f"Password: {password}")
-            print("="*80)
-            print("⚠️  IMPORTANT: Save this password securely - it will not be shown again!")
-            print("⚠️  To reset password later, set RESET_DEVELOPER_PASSWORD=true in .env")
-            print("="*80 + "\n")
+            print("🔐 Developer account created (root@beacon.system)")
+            if not is_prod and not os.getenv("DEVELOPER_PASSWORD"):
+                print(f"   Password: {password}")
             
     except Exception as e:
         print(f"❌ Error with developer account: {str(e)}")

@@ -1,31 +1,23 @@
 """Document-specific search tool for @beacon in document chat"""
 import logging
 from typing import Optional
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-import os
-from dotenv import load_dotenv
 
 from Agent.embeddings.bge_embedder import BGEEmbedder
 from Agent.vector_store.pgvector_store import PGVectorStore
 
-load_dotenv()
-
 logger = logging.getLogger(__name__)
 
-DATABASE_HOSTNAME = os.getenv("DATABASE_HOSTNAME")
-DATABASE_PORT = os.getenv("DATABASE_PORT")
-DATABASE_NAME = os.getenv("DATABASE_NAME")
-DATABASE_USERNAME = os.getenv("DATABASE_USERNAME")
-DATABASE_PASSWORD = os.getenv("DATABASE_PASSWORD")
+_embedder: Optional[BGEEmbedder] = None
+_vector_store: Optional[PGVectorStore] = None
 
-DATABASE_URL = f"postgresql://{DATABASE_USERNAME}:{DATABASE_PASSWORD}@{DATABASE_HOSTNAME}:{DATABASE_PORT}/{DATABASE_NAME}"
 
-engine = create_engine(DATABASE_URL)
-SessionLocal = sessionmaker(bind=engine)
-
-embedder = BGEEmbedder()
-vector_store = PGVectorStore()
+def _get_components():
+    global _embedder, _vector_store
+    if _embedder is None:
+        _embedder = BGEEmbedder()
+    if _vector_store is None:
+        _vector_store = PGVectorStore()
+    return _embedder, _vector_store
 
 
 def search_within_document(
@@ -38,6 +30,7 @@ def search_within_document(
     """Search ONLY within a specific document for @beacon invocations"""
     try:
         logger.info(f"Searching within document {document_id} for query: {query}")
+        embedder, vector_store = _get_components()
         
         query_embedding = embedder.embed_query(query)
         
@@ -56,9 +49,9 @@ def search_within_document(
         formatted_results.append(f"Found {len(results)} relevant sections in the document:\n")
         
         for i, result in enumerate(results, 1):
-            chunk_text = result.get("chunk_text", "")
+            chunk_text = result.get("text") or result.get("chunk_text", "")
             score = result.get("score", 0.0)
-            chunk_metadata = result.get("chunk_metadata", {})
+            chunk_metadata = result.get("metadata") or result.get("chunk_metadata", {})
             page_number = chunk_metadata.get("page_number", "Unknown")
             
             formatted_results.append(f"\n--- Result {i} (Relevance: {score:.2f}) ---")

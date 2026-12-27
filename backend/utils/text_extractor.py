@@ -17,37 +17,45 @@ def get_cloud_ocr():
 
 def extract_text_from_pdf(file_path: str) -> str:
     """
-    Extract text from PDF using PyMuPDF (fitz)
-    LEGACY METHOD - Use OCRManager for new uploads with confidence scoring
+    Extract text from PDF using PyMuPDF (fitz) with per-page OCR fallback.
     """
-    text = ""
+    import tempfile
+    parts = []
     doc = fitz.open(file_path)
+    ocr_service = None
     
-    for page in doc:
-        text += page.get_text()
-        
-        # If no text found, try OCR on images
-        if not text.strip():
-            pix = page.get_pixmap()
-            img_data = pix.tobytes("png")
-            img = Image.open(io.BytesIO(img_data))
+    try:
+        for page in doc:
+            page_text = (page.get_text() or "").strip()
+            if page_text:
+                parts.append(page_text)
+                continue
             
-            # Use cloud OCR service
-            ocr_service = get_cloud_ocr()
-            if ocr_service:
-                try:
-                    # Save image temporarily for OCR
-                    import tempfile
-                    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
-                        img.save(temp_file.name)
-                        ocr_result = ocr_service.extract_text_from_image(temp_file.name)
-                        text += ocr_result.get("text", "")
-                        os.unlink(temp_file.name)
-                except Exception as e:
-                    print(f"OCR failed: {e}")
+            # Scanned/image-only page — render to PNG and run OCR
+            if ocr_service is None:
+                ocr_service = get_cloud_ocr()
+            if not ocr_service:
+                continue
+            
+            temp_path = None
+            try:
+                pix = page.get_pixmap(dpi=200)
+                with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
+                    temp_path = temp_file.name
+                    temp_file.write(pix.tobytes("png"))
+                ocr_result = ocr_service.extract_text_from_image(temp_path)
+                ocr_text = (ocr_result.get("text") or "").strip()
+                if ocr_text:
+                    parts.append(ocr_text)
+            except Exception as e:
+                print(f"OCR failed on page {page.number + 1}: {e}")
+            finally:
+                if temp_path and os.path.exists(temp_path):
+                    os.unlink(temp_path)
+    finally:
+        doc.close()
     
-    doc.close()
-    return text.strip()
+    return "\n\n".join(parts).strip()
 
 def extract_text_from_docx(file_path: str) -> str:
     """Extract text from DOCX"""

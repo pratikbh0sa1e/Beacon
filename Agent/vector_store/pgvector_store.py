@@ -1,6 +1,6 @@
 """PGVector store for centralized vector embeddings"""
 import logging
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Union
 import numpy as np
 from sqlalchemy.orm import Session
 from sqlalchemy import and_, or_
@@ -90,26 +90,28 @@ class PGVectorStore:
     
     def search(
         self,
-        query_embedding: np.ndarray,
+        query_embedding: Union[np.ndarray, List[float]],
         top_k: int = 5,
         user_role: Optional[str] = None,
         user_institution_id: Optional[int] = None,
         document_id_filter: Optional[int] = None,
+        document_ids: Optional[List[int]] = None,
         db: Optional[Session] = None
     ) -> List[Dict]:
         """
         Search for similar embeddings with role-based filtering
         
         Args:
-            query_embedding: Query embedding vector
+            query_embedding: Query embedding vector (numpy array or list of floats)
             top_k: Number of results to return
             user_role: User's role for filtering
             user_institution_id: User's institution ID
-            document_id_filter: Optional document ID to search within only
+            document_id_filter: Optional single document ID to search within
+            document_ids: Optional list of document IDs to restrict search to
             db: Optional database session
         
         Returns:
-            List of results with text, score, metadata, document_id
+            List of results with text, score (cosine similarity), metadata, document_id
         """
         close_db = False
         if db is None:
@@ -117,18 +119,31 @@ class PGVectorStore:
             close_db = True
         
         try:
-            # Build base query
-            query = db.query(DocumentEmbedding)
+            query_vec = (
+                query_embedding.tolist()
+                if hasattr(query_embedding, "tolist")
+                else list(query_embedding)
+            )
+            distance_col = DocumentEmbedding.embedding.cosine_distance(query_vec).label("cosine_distance")
+
+            # Build base query selecting both entity and exact SQL cosine distance
+            query = db.query(DocumentEmbedding, distance_col)
             
-            # Filter by specific document if provided
+            # Filter by specific document(s) if provided
             if document_id_filter is not None:
                 query = query.filter(DocumentEmbedding.document_id == document_id_filter)
+            if document_ids is not None:
+                if not document_ids:
+                    return []
+                query = query.filter(DocumentEmbedding.document_id.in_(document_ids))
             
-            # Apply role-based filtering
+            # Apply role-based filtering — fail closed to public visibility if role is missing
             if user_role:
                 filters = self._build_role_filters(user_role, user_institution_id)
                 if filters is not None:
                     query = query.filter(filters)
+            else:
+                query = query.filter(DocumentEmbedding.visibility_level == "public")
             
             # Filter by approval status (approved or pending only)
             # Draft, rejected, and changes_requested documents are NOT searchable
@@ -136,30 +151,23 @@ class PGVectorStore:
                 DocumentEmbedding.approval_status.in_(['approved', 'pending'])
             )
             
-            # Perform vector similarity search using cosine distance
-            # pgvector uses <=> for cosine distance
-            query = query.order_by(
-                DocumentEmbedding.embedding.cosine_distance(query_embedding.tolist())
-            ).limit(top_k)
+            # Perform vector similarity search using cosine distance (<=>)
+            results = query.order_by(distance_col.asc()).limit(top_k).all()
             
-            results = query.all()
-            
-            # Format results
+            # Format results using exact cosine similarity matching SQL ordering
             formatted_results = []
-            for result in results:
-                # Calculate similarity score (1 - cosine_distance)
-                distance = np.linalg.norm(query_embedding - np.array(result.embedding))
-                score = 1.0 / (1.0 + distance)  # Convert distance to similarity
+            for row, cosine_distance in results:
+                score = max(0.0, min(1.0, 1.0 - float(cosine_distance)))
                 
                 formatted_results.append({
-                    "text": result.chunk_text,
-                    "score": float(score),
-                    "metadata": result.chunk_metadata or {},
-                    "document_id": result.document_id,
-                    "chunk_index": result.chunk_index,
-                    "approval_status": result.approval_status,
-                    "visibility_level": result.visibility_level,
-                    "institution_id": result.institution_id
+                    "text": row.chunk_text,
+                    "score": score,
+                    "metadata": row.chunk_metadata or {},
+                    "document_id": row.document_id,
+                    "chunk_index": row.chunk_index,
+                    "approval_status": row.approval_status,
+                    "visibility_level": row.visibility_level,
+                    "institution_id": row.institution_id
                 })
             
             logger.info(f"Found {len(formatted_results)} results for query")

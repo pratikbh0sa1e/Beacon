@@ -212,7 +212,6 @@ class ConflictDetector:
                     Document.visibility_level == "public",
                     Document.approval_status == "pending",
                     Document.institution_id == user_institution_id,
-                    Document.uploader_id == user_institution_id  # Assuming uploader_id check
                 )
             )
         
@@ -288,7 +287,7 @@ class ConflictDetector:
         try:
             # Generate embedding for source document's key content
             doc_text = document.get('text', '')[:2000]  # Use first 2000 chars
-            query_embedding = self.embedder.embed(doc_text)
+            query_embedding = self.embedder.embed_text(doc_text)
             
             # Search in pgvector for similar chunks
             candidate_ids = [doc['id'] for doc in candidate_docs]
@@ -296,6 +295,8 @@ class ConflictDetector:
             similar_results = self.pgvector_store.search(
                 query_embedding=query_embedding,
                 top_k=10,
+                user_role=document.get('user_role', 'developer'),
+                user_institution_id=document.get('user_institution_id'),
                 document_ids=candidate_ids,  # Only search within candidates
                 db=db
             )

@@ -47,17 +47,43 @@ class PDFDownloader:
         Returns:
             Dict with download status and file info
         """
+        from backend.utils.url_validator import is_safe_url
+
+        is_safe, reason = is_safe_url(url)
+        if not is_safe:
+            logger.warning(f"Blocked unsafe download URL {url}: {reason}")
+            return {
+                "status": "error",
+                "url": url,
+                "error": f"Blocked unsafe URL: {reason}",
+                "filepath": None,
+            }
+
+        max_bytes = int(os.getenv("MAX_DOWNLOAD_BYTES", str(50 * 1024 * 1024)))
         last_error = None
         
         for attempt in range(retry_count):
+            filepath = None
             try:
                 logger.info(f"Downloading: {url} (attempt {attempt + 1}/{retry_count})")
                 
-                # Generate filename if not provided
+                # Generate or sanitize filename to prevent path traversal
                 if not filename:
                     filename = self._generate_filename(url)
+                safe_name = os.path.basename(self._sanitize_filename(filename))
+                if not safe_name:
+                    safe_name = self._generate_filename(url)
                 
-                filepath = os.path.join(self.download_dir, filename)
+                base_dir = os.path.realpath(self.download_dir)
+                filepath = os.path.realpath(os.path.join(base_dir, safe_name))
+                if os.path.commonpath([base_dir, filepath]) != base_dir:
+                    return {
+                        "status": "error",
+                        "url": url,
+                        "error": "Invalid filename (path traversal detected)",
+                        "filepath": None,
+                    }
+                filename = safe_name
                 
                 # Try different user agents on retry
                 headers = {
@@ -67,17 +93,34 @@ class PDFDownloader:
                     'Referer': url.rsplit('/', 1)[0] + '/'
                 }
                 
-                # Download file
+                # Download file with size limit
                 response = self.session.get(url, timeout=timeout, stream=True, headers=headers)
                 response.raise_for_status()
                 
-                # Check content type
                 content_type = response.headers.get('Content-Type', '')
+                content_length = response.headers.get('Content-Length')
+                if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+                    return {
+                        "status": "error",
+                        "url": url,
+                        "error": f"File exceeds max allowed size ({max_bytes} bytes)",
+                        "filepath": None,
+                    }
                 
-                # Write to file
+                bytes_written = 0
                 with open(filepath, 'wb') as f:
                     for chunk in response.iter_content(chunk_size=8192):
                         if chunk:
+                            bytes_written += len(chunk)
+                            if bytes_written > max_bytes:
+                                f.close()
+                                os.unlink(filepath)
+                                return {
+                                    "status": "error",
+                                    "url": url,
+                                    "error": f"File exceeded max allowed size ({max_bytes} bytes)",
+                                    "filepath": None,
+                                }
                             f.write(chunk)
                 
                 # Get file size

@@ -172,27 +172,42 @@ class LazyEmbedder:
         """
         import tempfile
         from backend.utils.text_extractor import extract_text
+        from backend.utils.url_validator import is_safe_url
         
+        is_safe, reason = is_safe_url(s3_url)
+        if not is_safe:
+            logger.warning(f"Blocked unsafe URL in _fetch_text_from_s3: {reason}")
+            raise ValueError(f"Blocked unsafe URL: {reason}")
+        
+        max_bytes = int(os.getenv("MAX_DOWNLOAD_BYTES", str(50 * 1024 * 1024)))
+        tmp_path = None
         try:
-            # Download file from S3
-            response = httpx.get(s3_url, timeout=30.0)
-            response.raise_for_status()
-            
-            # Save to temporary file
-            with tempfile.NamedTemporaryFile(delete=False, suffix=f".{file_type}") as tmp_file:
-                tmp_file.write(response.content)
-                tmp_path = tmp_file.name
+            # Download file from S3 with size limit
+            with httpx.stream("GET", s3_url, timeout=30.0, follow_redirects=False) as response:
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                if content_length and content_length.isdigit() and int(content_length) > max_bytes:
+                    raise ValueError(f"File exceeds max allowed size ({max_bytes} bytes)")
+                
+                bytes_written = 0
+                with tempfile.NamedTemporaryFile(delete=False, suffix=f".{file_type}") as tmp_file:
+                    tmp_path = tmp_file.name
+                    for chunk in response.iter_bytes():
+                        bytes_written += len(chunk)
+                        if bytes_written > max_bytes:
+                            raise ValueError(f"File exceeded max allowed size ({max_bytes} bytes)")
+                        tmp_file.write(chunk)
             
             # Extract text
             text = extract_text(tmp_path, file_type)
-            
-            # Clean up
-            os.unlink(tmp_path)
-            
             return text
             
         except Exception as e:
             logger.error(f"Error fetching from S3: {str(e)}")
+            raise
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                os.unlink(tmp_path)
             raise
     
     def embed_documents_batch(self, documents: List[Dict]) -> List[Dict]:

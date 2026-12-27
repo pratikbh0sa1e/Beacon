@@ -345,13 +345,14 @@ class FamilyAwareRetriever:
         if not results:
             return results
         
-        # Group by family
+        # Group by family (use per-document key when family_id is None so ungrouped docs aren't collapsed)
         family_groups = {}
         for result in results:
             family_id = result.get("family_id")
-            if family_id not in family_groups:
-                family_groups[family_id] = []
-            family_groups[family_id].append(result)
+            group_key = family_id if family_id is not None else f"doc_{result.get('document_id')}"
+            if group_key not in family_groups:
+                family_groups[group_key] = []
+            family_groups[group_key].append(result)
         
         # Rank within each family
         for family_id, family_results in family_groups.items():
@@ -359,10 +360,10 @@ class FamilyAwareRetriever:
             family_results.sort(key=lambda x: x["score"], reverse=True)
             
             if prefer_latest:
-                # Boost latest versions
+                # Boost latest versions while keeping confidence score bounded to [0, 1]
                 for result in family_results:
                     if result.get("is_latest_version"):
-                        result["score"] *= 1.2  # 20% boost for latest versions
+                        result["score"] = min(1.0, result["score"] * 1.2)
         
         # Flatten and sort all results
         all_results = []

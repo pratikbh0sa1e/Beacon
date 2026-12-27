@@ -350,15 +350,16 @@ class SlidingWindowManager:
         Returns:
             SHA256 hash of cleaned content
         """
-        # Remove scripts, styles, and other non-content elements
-        for element in soup(['script', 'style', 'nav', 'footer', 'header', 'aside']):
-            element.decompose()
-        
-        # Get text content
-        content = soup.get_text(strip=True)
-        
-        # Normalize whitespace
-        content = ' '.join(content.split())
+        # Work on text nodes directly without mutating the caller's soup object
+        excluded_tags = {'script', 'style', 'nav', 'footer', 'header', 'aside'}
+        parts = []
+        for node in soup.find_all(string=True):
+            if any(parent.name in excluded_tags for parent in node.parents if getattr(parent, 'name', None)):
+                continue
+            text = node.strip()
+            if text:
+                parts.append(text)
+        content = ' '.join(parts)
         
         # Calculate hash
         return hashlib.sha256(content.encode('utf-8')).hexdigest()

@@ -32,11 +32,13 @@ class HybridRetriever:
         logger.info(f"Initialized HybridRetriever (vector: {vector_weight}, bm25: {bm25_weight})")
     
     def _normalize_scores(self, scores: List[float]) -> List[float]:
-        """Normalize scores to 0-1 range"""
-        if not scores or max(scores) == min(scores):
-            return [0.0] * len(scores)
+        """Normalize scores to 0-1 range without collapsing tied/single positive matches to 0."""
+        if not scores:
+            return []
         min_score = min(scores)
         max_score = max(scores)
+        if max_score == min_score:
+            return [1.0 if max_score > 0 else 0.0] * len(scores)
         return [(s - min_score) / (max_score - min_score) for s in scores]
     
     def retrieve(
@@ -63,7 +65,11 @@ class HybridRetriever:
         logger.info(f"Hybrid search for query: '{query[:50]}...'")
         
         # 1. Vector search (semantic)
-        query_embedding = embedder.embed_text(query)
+        query_embedding = (
+            embedder.embed_query(query)
+            if hasattr(embedder, "embed_query")
+            else embedder.embed_text(query)
+        )
         vector_results = vector_store.search(query_embedding, k=top_k * 2)
         
         if not vector_results:

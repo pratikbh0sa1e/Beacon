@@ -8,15 +8,20 @@ from datetime import datetime, timedelta
 import bcrypt
 import jwt
 import os
+import secrets
 
 from backend.database import get_db, User, AuditLog
-from backend.constants.roles import ALL_ROLES, DEVELOPER, PUBLIC_VIEWER
+from backend.constants.roles import ALL_ROLES, DEVELOPER, MINISTRY_ADMIN, PUBLIC_VIEWER
 
 router = APIRouter()
 security = HTTPBearer()
 
-# JWT Configuration
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "your-secret-key-change-in-production")
+# JWT Configuration — never fall back to a hardcoded public secret string
+SECRET_KEY = os.getenv("JWT_SECRET_KEY") or os.getenv("SECRET_KEY")
+if not SECRET_KEY:
+    if os.getenv("RENDER") or os.getenv("ENVIRONMENT", "").lower() == "production":
+        raise RuntimeError("JWT_SECRET_KEY environment variable must be set in production")
+    SECRET_KEY = secrets.token_urlsafe(32)
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_DAYS = 7
 
@@ -105,6 +110,11 @@ async def get_current_user(
     user = db.query(User).filter(User.id == user_id).first()
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
+    if not user.approved:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account is pending approval. Please wait for an admin to approve your registration."
+        )
     
     return user
 
@@ -123,9 +133,11 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
     from backend.utils.password_validator import validate_password_strength
     import secrets
     
-    # Validate role
+    # Validate role — block self-registration for privileged roles
     if request.role not in ALL_ROLES:
         raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of: {ALL_ROLES}")
+    if request.role in (DEVELOPER, MINISTRY_ADMIN):
+        raise HTTPException(status_code=403, detail="Privileged roles cannot be self-registered")
     
     # Validate password strength
     is_valid_password, password_error = validate_password_strength(request.password)
@@ -154,8 +166,8 @@ async def register(request: RegisterRequest, db: Session = Depends(get_db)):
     verification_token = secrets.token_urlsafe(32)
     token_expires = datetime.utcnow() + timedelta(hours=24)
     
-    # Auto-approve for developer and public_viewer
-    auto_approved_roles = [DEVELOPER, PUBLIC_VIEWER]
+    # Auto-approve only public_viewer; all other roles require admin approval
+    auto_approved_roles = [PUBLIC_VIEWER]
     approved = request.role in auto_approved_roles
     
     # Create user
@@ -190,21 +202,12 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
     """
     Login user and return JWT token
     """
-    # Find user
+    # Find user and verify password with uniform error to prevent user enumeration
     user = db.query(User).filter(User.email == request.email).first()
-    if not user:
-        # ✅ Change: Return 404 with a specific message
+    if not user or not verify_password(request.password, user.password_hash):
         raise HTTPException(
-            status_code=404, 
-            detail="User not registered. Please sign up first."
-        )
-    
-    # Verify password
-    if not verify_password(request.password, user.password_hash):
-        # ✅ Change: Specific message for password
-        raise HTTPException(
-            status_code=401, 
-            detail="Incorrect password. Please try again."
+            status_code=401,
+            detail="Invalid email or password."
         )
     
     # Check if email is verified
@@ -215,11 +218,11 @@ async def login(request: LoginRequest, db: Session = Depends(get_db)):
         )
     
     # Check if approved
-    # if not user.approved:
-    #     raise HTTPException(
-    #         status_code=403,
-    #         detail="Your account is pending approval. Please wait for an admin to approve your registration."
-    #     )
+    if not user.approved:
+        raise HTTPException(
+            status_code=403,
+            detail="Your account is pending approval. Please wait for an admin to approve your registration."
+        )
     
     # Create access token
     access_token = create_access_token(

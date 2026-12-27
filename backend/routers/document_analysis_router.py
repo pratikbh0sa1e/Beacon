@@ -241,7 +241,7 @@ Be specific and reference the documents by name."""
         
         # Query the agent
         response = rag_agent.query(analysis_prompt)
-        analysis_text = response.get('response', 'Analysis failed')
+        analysis_text = response.get('answer') or response.get('response') or 'Analysis failed'
         
         # Step 4: Save analysis to database (optional - implement if needed)
         # For now, we'll just return the analysis
@@ -277,7 +277,10 @@ Be specific and reference the documents by name."""
 
 
 @router.get("/progress/{session_id}")
-async def get_analysis_progress(session_id: str):
+async def get_analysis_progress(
+    session_id: str,
+    current_user: User = Depends(get_current_user),
+):
     """Get progress for an analysis operation"""
     progress_mgr = get_progress_manager()
     progress = progress_mgr.get_progress(session_id)

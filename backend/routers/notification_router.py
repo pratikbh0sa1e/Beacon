@@ -60,7 +60,6 @@ async def get_notifications(
 
 
 @router.get("/unread-count")
-@cache(expire=10)  # Cache for 10 seconds - frequently polled endpoint
 async def get_unread_count(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)

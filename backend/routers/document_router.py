@@ -362,7 +362,6 @@ async def upload_documents(
 
 
 @router.get("/list")
-@cache(expire=30)  # Cache for 30 seconds (adjust based on your needs)
 async def list_documents(
     category: Optional[str] = None,
     search: Optional[str] = None,

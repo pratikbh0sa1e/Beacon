@@ -124,9 +124,9 @@ class MetadataExtractor:
                     logger.warning("GOOGLE_API_KEY not found - Gemini unavailable")
                     return None
                 
-                logger.info("Initializing Gemini (gemma-3-12b) for metadata extraction")
+                logger.info("Initializing Gemini (gemini-2.5-flash) for metadata extraction")
                 return ChatGoogleGenerativeAI(
-                    model="gemma-3-12b",
+                    model="gemini-2.5-flash",
                     google_api_key=self.google_api_key,
                     temperature=0.1
                 )
@@ -263,19 +263,21 @@ class MetadataExtractor:
         
         # Look for date patterns
         date_patterns = [
-            r'(\d{1,2})[/-](\d{1,2})[/-](\d{4})',  # DD/MM/YYYY
-            r'(\d{4})[/-](\d{1,2})[/-](\d{1,2})',  # YYYY-MM-DD
+            (r'(\d{1,2})[/-](\d{1,2})[/-](\d{4})', "dmy"),  # DD/MM/YYYY
+            (r'(\d{4})[/-](\d{1,2})[/-](\d{1,2})', "ymd"),  # YYYY-MM-DD
         ]
-        for pattern in date_patterns:
+        for pattern, fmt in date_patterns:
             match = re.search(pattern, text)
             if match:
                 try:
-                    if len(match.groups()) == 3:
-                        if match.group(1).isdigit() and len(match.group(1)) == 4:
-                            year = int(match.group(1))
-                            metadata["date_published"] = datetime(year, 1, 1).date()
-                        break
-                except:
+                    if fmt == "dmy":
+                        d, m, y = int(match.group(1)), int(match.group(2)), int(match.group(3))
+                        metadata["date_published"] = datetime(y, m, d).date()
+                    else:
+                        y, m, d = int(match.group(1)), int(match.group(2)), int(match.group(3))
+                        metadata["date_published"] = datetime(y, m, d).date()
+                    break
+                except ValueError:
                     pass
         
         # Look for document type keywords
@@ -309,7 +311,7 @@ class MetadataExtractor:
                 stop_words='english',
                 ngram_range=(1, 2),
                 min_df=1,
-                max_df=0.8
+                max_df=1.0
             )
             
             tfidf_matrix = vectorizer.fit_transform([text])

@@ -227,9 +227,14 @@ class DocumentIdentityManager:
             # Normalize URL (remove query parameters, fragments, etc.)
             normalized_url = self._normalize_url(url)
             
-            # Find similar URLs
+            # Escape SQL LIKE wildcards so %, _, and \ are matched literally
+            escaped_prefix = (
+                normalized_url.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
             similar_docs = db.query(Document).filter(
-                Document.source_url.like(f"{normalized_url}%")
+                Document.source_url.like(f"{escaped_prefix}%", escape="\\")
             ).all()
             
             for doc in similar_docs:
@@ -409,16 +414,20 @@ class DocumentIdentityManager:
         ).first()
         
         if scraped_doc:
-            # Update provenance to include new source URL
+            # Copy JSONB dict before mutating so SQLAlchemy tracks the change
+            from sqlalchemy.orm.attributes import flag_modified
             if scraped_doc.provenance_metadata:
-                metadata = scraped_doc.provenance_metadata
+                metadata = dict(scraped_doc.provenance_metadata)
+                source_urls = list(metadata.get('source_urls', []))
                 if 'source_urls' not in metadata:
-                    metadata['source_urls'] = [existing_url]
+                    source_urls = [existing_url]
                 
-                if url not in metadata['source_urls']:
-                    metadata['source_urls'].append(url)
-                    
+                if url not in source_urls:
+                    source_urls.append(url)
+                
+                metadata['source_urls'] = source_urls
                 scraped_doc.provenance_metadata = metadata
+                flag_modified(scraped_doc, 'provenance_metadata')
             else:
                 scraped_doc.provenance_metadata = {
                     'source_urls': [existing_url, url],

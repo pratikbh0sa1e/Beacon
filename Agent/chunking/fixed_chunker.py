@@ -5,6 +5,10 @@ class FixedChunker(BaseChunker):
     """Fixed-size chunking strategy"""
     
     def __init__(self, chunk_size: int = 1000, overlap: int = 200):
+        if chunk_size <= 0:
+            raise ValueError("chunk_size must be greater than 0")
+        if overlap < 0 or overlap >= chunk_size:
+            raise ValueError("overlap must be >= 0 and strictly less than chunk_size")
         self.chunk_size = chunk_size
         self.overlap = overlap
     
@@ -19,18 +23,20 @@ class FixedChunker(BaseChunker):
         text_length = len(text)
         
         while start < text_length:
-            end = start + self.chunk_size
-            chunk_text = text[start:end]
+            end = min(start + self.chunk_size, text_length)
+            chunk_text = text[start:end].strip()
             
-            chunk_metadata = metadata.copy() if metadata else {}
-            chunk_metadata["chunk_index"] = chunk_index
+            if chunk_text:
+                chunk_metadata = metadata.copy() if metadata else {}
+                chunk_metadata["chunk_index"] = chunk_index
+                chunks.append({
+                    "text": chunk_text,
+                    "metadata": chunk_metadata
+                })
+                chunk_index += 1
             
-            chunks.append({
-                "text": chunk_text.strip(),
-                "metadata": chunk_metadata
-            })
-            
+            if end >= text_length:
+                break
             start = end - self.overlap
-            chunk_index += 1
         
         return chunks

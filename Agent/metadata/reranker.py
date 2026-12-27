@@ -195,17 +195,24 @@ Example: If available IDs are [17, 18, 19, 20, 21] and you want to rank them, re
                 start = response_text.index('[')
                 end = response_text.rindex(']') + 1
                 ranked_ids = json.loads(response_text[start:end])
+                if not isinstance(ranked_ids, list):
+                    logger.warning(f"{self.provider} returned non-list JSON: {type(ranked_ids)}")
+                    return documents[:top_k]
                 
                 logger.info(f"{self.provider} returned {len(ranked_ids)} document IDs: {ranked_ids}")
                 
-                # Reorder documents based on ranked IDs
+                # Reorder documents based on ranked IDs (deduplicating repeated IDs)
                 id_to_doc = {doc['id']: doc for doc in documents}
                 logger.debug(f"Available document IDs: {list(id_to_doc.keys())}")
                 
                 reranked = []
+                seen_ids = set()
                 for doc_id in ranked_ids:
+                    if not isinstance(doc_id, int) or doc_id in seen_ids:
+                        continue
                     if doc_id in id_to_doc:
                         reranked.append(id_to_doc[doc_id])
+                        seen_ids.add(doc_id)
                     else:
                         logger.warning(f"Document ID {doc_id} from {self.provider} not found in available documents")
                 

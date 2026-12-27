@@ -2,7 +2,7 @@
 Web Scraping API - Temporary No-DB Version for Demo
 This version works WITHOUT database until migration is complete
 """
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, HttpUrl
 from datetime import datetime
@@ -10,10 +10,23 @@ import logging
 
 from Agent.web_scraping.web_source_manager import WebSourceManager
 from Agent.web_scraping.session_storage import SessionStorage
+from backend.routers.auth_router import get_current_user
+from backend.constants.roles import DEVELOPER, MINISTRY_ADMIN, UNIVERSITY_ADMIN
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/web-scraping", tags=["Web Scraping"])
+
+def _require_admin(current_user=Depends(get_current_user)):
+    if current_user.role not in (DEVELOPER, MINISTRY_ADMIN, UNIVERSITY_ADMIN):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return current_user
+
+
+router = APIRouter(
+    prefix="/api/web-scraping",
+    tags=["Web Scraping"],
+    dependencies=[Depends(_require_admin)],
+)
 
 # Initialize web source manager and session storage
 web_manager = WebSourceManager()

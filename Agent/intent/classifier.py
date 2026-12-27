@@ -121,8 +121,8 @@ class IntentClassifier:
         # Extract potential document identifiers (years, names)
         extracted_params = {}
         
-        # Extract years (e.g., "2018 vs 2021")
-        years = re.findall(r'\b(19|20)\d{2}\b', query)
+        # Extract years (e.g., "2018 vs 2021") — non-capturing group returns full 4-digit year
+        years = re.findall(r'\b(?:19|20)\d{2}\b', query)
         if len(years) >= 2:
             extracted_params["years"] = years[:2]  # Take first two years
         
@@ -221,8 +221,8 @@ class IntentClassifier:
                 filters["document_type"] = normalized.capitalize()
                 break
         
-        # Extract years
-        years = re.findall(r'\b(19|20)\d{2}\b', query)
+        # Extract years — non-capturing group returns full 4-digit year
+        years = re.findall(r'\b(?:19|20)\d{2}\b', query)
         if years:
             if len(years) == 1:
                 filters["year"] = years[0]

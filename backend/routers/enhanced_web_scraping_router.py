@@ -163,7 +163,8 @@ async def get_enhanced_stats(
         ).count()
         
         # Count duplicates (same content hash)
-        duplicate_query = db.execute("""
+        from sqlalchemy import text
+        duplicate_query = db.execute(text("""
             SELECT COUNT(*) as duplicates
             FROM (
                 SELECT content_hash, COUNT(*) as count
@@ -172,7 +173,7 @@ async def get_enhanced_stats(
                 GROUP BY content_hash 
                 HAVING COUNT(*) > 1
             ) as dup_counts
-        """)
+        """))
         duplicates_found = duplicate_query.fetchone()[0] if duplicate_query else 0
         
         deduplication_rate = 0
@@ -222,23 +223,29 @@ async def get_document_families(
     require_admin(current_user)
     
     try:
-        # Get families with document counts
-        families_query = db.execute(f"""
-            SELECT 
-                df.id,
-                df.canonical_title,
-                df.category,
-                df.ministry,
-                df.created_at,
-                df.updated_at,
-                COUNT(d.id) as document_count,
-                MAX(d.version_number) as latest_version
-            FROM document_families df
-            LEFT JOIN documents d ON df.id = d.document_family_id
-            GROUP BY df.id, df.canonical_title, df.category, df.ministry, df.created_at, df.updated_at
-            ORDER BY df.updated_at DESC
-            LIMIT {limit} OFFSET {offset}
-        """)
+        # Get families with document counts using parameterized SQL
+        from sqlalchemy import text
+        safe_limit = max(1, min(int(limit), 500))
+        safe_offset = max(0, int(offset))
+        families_query = db.execute(
+            text("""
+                SELECT 
+                    df.id,
+                    df.canonical_title,
+                    df.category,
+                    df.ministry,
+                    df.created_at,
+                    df.updated_at,
+                    COUNT(d.id) as document_count,
+                    MAX(d.version_number) as latest_version
+                FROM document_families df
+                LEFT JOIN documents d ON df.id = d.document_family_id
+                GROUP BY df.id, df.canonical_title, df.category, df.ministry, df.created_at, df.updated_at
+                ORDER BY df.updated_at DESC
+                LIMIT :limit OFFSET :offset
+            """),
+            {"limit": safe_limit, "offset": safe_offset},
+        )
         
         families = []
         for row in families_query.fetchall():

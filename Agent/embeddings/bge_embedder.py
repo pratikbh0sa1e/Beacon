@@ -161,9 +161,9 @@ class BGEEmbedder:
         padding = [0.0] * (target_dim - current_dim)
         return embedding + padding
     
-    def embed_text(self, text: str) -> List[float]:
+    def embed_text(self, text: str, task_type: str = "retrieval_document") -> List[float]:
         """Generate embedding for a single text with quota management"""
-        logger.debug(f"Embedding single text (length: {len(text)} chars)")
+        logger.debug(f"Embedding single text (length: {len(text)} chars, task_type={task_type})")
         
         if self.engine_type == "gemini" or self.cloud_only:
             # Check quota before making API call
@@ -175,7 +175,7 @@ class BGEEmbedder:
                 result = self.genai.embed_content(
                     model=self.model["model_name"],
                     content=text,
-                    task_type="retrieval_document"
+                    task_type=task_type
                 )
                 
                 # Consume quota after successful API call
@@ -189,14 +189,18 @@ class BGEEmbedder:
                 
             except QuotaExceededException as e:
                 logger.error(f"Quota exceeded for embeddings: {e}")
-                raise ValueError(f"Daily embedding quota exceeded. Please try again tomorrow. {error_msg}")
+                raise ValueError(f"Daily embedding quota exceeded. Please try again tomorrow. {error_msg}") from e
             except Exception as e:
                 logger.error(f"Gemini embedding failed: {e}")
-                raise ValueError(f"Embedding service temporarily unavailable: {str(e)}")
+                raise ValueError(f"Embedding service temporarily unavailable: {str(e)}") from e
         else:
             # Local model (development only)
             embedding = self.model.encode(text, convert_to_numpy=True)
             return embedding.tolist()
+
+    def embed_query(self, text: str) -> List[float]:
+        """Generate embedding for a search query using asymmetric retrieval_query task type."""
+        return self.embed_text(text, task_type="retrieval_query")
     
     def embed_batch(self, texts: List[str], batch_size: int = 32) -> List[List[float]]:
         """

@@ -148,13 +148,15 @@ class DocumentFamilyManager:
                 )
             ).first()
             
-            # Determine version number
+            # Determine version number using exact major.minor integer arithmetic
             if latest_version:
-                # Parse version number and increment
                 try:
-                    current_version = float(latest_version.version_number or "1.0")
-                    new_version = str(current_version + 0.1)
-                except:
+                    raw_ver = str(latest_version.version_number or "1.0").strip()
+                    parts = raw_ver.split(".")
+                    major = int(parts[0])
+                    minor = int(parts[1]) if len(parts) > 1 else 0
+                    new_version = f"{major}.{minor + 1}"
+                except Exception:
                     new_version = "1.1"
                 
                 # Mark previous version as not latest

@@ -146,17 +146,17 @@ class ParallelProcessor:
         # Extract domain
         domain = urlparse(url).netloc
         
+        # Reserve next allowed timestamp under lock, then sleep OUTSIDE lock so other domains aren't blocked
         with self._rate_limit_lock:
+            now = time.time()
             last_time = self._last_request_time.get(domain, 0)
-            current_time = time.time()
-            time_since_last = current_time - last_time
-            
-            if time_since_last < delay:
-                sleep_time = delay - time_since_last
-                logger.debug(f"Rate limiting {domain}: sleeping {sleep_time:.2f}s")
-                time.sleep(sleep_time)
-            
-            self._last_request_time[domain] = time.time()
+            target_time = max(now, last_time + delay)
+            sleep_time = target_time - now
+            self._last_request_time[domain] = target_time
+
+        if sleep_time > 0:
+            logger.debug(f"Rate limiting {domain}: sleeping {sleep_time:.2f}s")
+            time.sleep(sleep_time)
     
     def scrape_with_rate_limit(self,
                                source: Dict[str, Any],
