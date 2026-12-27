@@ -263,9 +263,12 @@ class PaginationEngine:
         Returns:
             List of all documents found across all pages (up to max_documents limit)
         """
+        from Agent.web_scraping.content_fingerprint import canonicalize_url
+
         all_documents = []
         current_url = base_url
         pages_scraped = 0
+        visited_urls = set()
         
         # Use config default if not specified
         if max_documents is None:
@@ -274,10 +277,16 @@ class PaginationEngine:
         logger.info(f"Starting pagination scraping from {base_url} (max {max_pages} pages, max {max_documents} documents)")
         
         while pages_scraped < max_pages and len(all_documents) < max_documents:
+            canonical_current = canonicalize_url(current_url)
+            if canonical_current in visited_urls:
+                logger.info(f"Cycle detected at {current_url}, terminating pagination")
+                break
+            visited_urls.add(canonical_current)
+
             pages_scraped += 1
             logger.info(f"Scraping page {pages_scraped}: {current_url}")
             
-            # Scrape current page
+            # Fetch page ONCE and reuse parsed soup for both link extraction and pagination
             try:
                 response = self.scraper.session.get(current_url, timeout=30)
                 response.raise_for_status()
@@ -286,8 +295,11 @@ class PaginationEngine:
                 logger.error(f"Error fetching page {pages_scraped}: {str(e)}")
                 break
             
-            # Find documents on current page
-            documents = self.scraper.find_document_links(current_url, keywords=keywords)
+            # Find documents on current page (avoid double HTTP fetch)
+            if hasattr(self.scraper, "extract_document_links_from_soup"):
+                documents = self.scraper.extract_document_links_from_soup(soup, current_url, keywords=keywords)
+            else:
+                documents = self.scraper.find_document_links(current_url, keywords=keywords)
             
             # Early termination if no documents found
             if not documents:
@@ -316,14 +328,18 @@ class PaginationEngine:
             # Get next page URL
             if pagination_info['pattern'] == 'next_button':
                 next_url = pagination_info.get('next_url')
-                if not next_url or next_url == current_url:
-                    logger.info(f"No next page available after page {pages_scraped}")
+                if not next_url or canonicalize_url(next_url) in visited_urls:
+                    logger.info(f"No unvisited next page available after page {pages_scraped}")
                     break
                 current_url = next_url
             else:
                 # Build URL for next page
                 next_page_num = pages_scraped + 1
-                current_url = self.build_page_url(base_url, next_page_num, pagination_info)
+                next_url = self.build_page_url(base_url, next_page_num, pagination_info)
+                if canonicalize_url(next_url) in visited_urls:
+                    logger.info(f"Built pagination URL already visited ({next_url}), stopping")
+                    break
+                current_url = next_url
             
             # Check if we've reached the last page
             if pagination_info.get('total_pages'):

@@ -34,20 +34,26 @@ class PDFDownloader:
     def download_document(self, url: str,
                          filename: Optional[str] = None,
                          timeout: int = 60,
-                         retry_count: int = 3) -> Dict[str, Any]:
+                         retry_count: int = 3,
+                         etag: Optional[str] = None,
+                         last_modified: Optional[str] = None) -> Dict[str, Any]:
         """
-        Download a document from URL with retry logic
+        Download a document from URL with retry logic, conditional HTTP caching,
+        SSRF protection, size caps, and PDF magic-byte validation.
         
         Args:
             url: Document URL
             filename: Custom filename (optional, will generate from URL if not provided)
             timeout: Download timeout in seconds
             retry_count: Number of retry attempts for failed downloads
+            etag: Previous ETag header for If-None-Match conditional request
+            last_modified: Previous Last-Modified header for If-Modified-Since request
         
         Returns:
-            Dict with download status and file info
+            Dict with download status and file info (status='not_modified' on HTTP 304)
         """
         from backend.utils.url_validator import is_safe_url
+        from Agent.web_scraping.content_fingerprint import is_valid_pdf_file
 
         is_safe, reason = is_safe_url(url)
         if not is_safe:
@@ -85,16 +91,28 @@ class PDFDownloader:
                     }
                 filename = safe_name
                 
-                # Try different user agents on retry
+                # Try different user agents on retry + conditional caching headers
                 headers = {
                     'User-Agent': self._get_user_agent(attempt),
                     'Accept': 'application/pdf,application/octet-stream,*/*',
                     'Accept-Language': 'en-US,en;q=0.9',
                     'Referer': url.rsplit('/', 1)[0] + '/'
                 }
+                if etag:
+                    headers['If-None-Match'] = etag
+                if last_modified:
+                    headers['If-Modified-Since'] = last_modified
                 
                 # Download file with size limit
                 response = self.session.get(url, timeout=timeout, stream=True, headers=headers)
+                if response.status_code == 304:
+                    logger.info(f"Document unchanged (HTTP 304): {url}")
+                    return {
+                        "status": "not_modified",
+                        "url": url,
+                        "etag": response.headers.get("ETag", etag),
+                        "last_modified": response.headers.get("Last-Modified", last_modified),
+                    }
                 response.raise_for_status()
                 
                 content_type = response.headers.get('Content-Type', '')
@@ -123,6 +141,19 @@ class PDFDownloader:
                                 }
                             f.write(chunk)
                 
+                # Validate PDF magic header to reject HTML error/login pages disguised as PDFs
+                if filename.lower().endswith('.pdf') or 'pdf' in content_type.lower():
+                    pdf_ok, pdf_err = is_valid_pdf_file(filepath)
+                    if not pdf_ok:
+                        if os.path.exists(filepath):
+                            os.unlink(filepath)
+                        return {
+                            "status": "error",
+                            "url": url,
+                            "error": pdf_err,
+                            "filepath": None,
+                        }
+                
                 # Get file size
                 file_size = os.path.getsize(filepath)
                 
@@ -139,6 +170,8 @@ class PDFDownloader:
                     "file_size": file_size,
                     "file_hash": file_hash,
                     "content_type": content_type,
+                    "etag": response.headers.get("ETag"),
+                    "last_modified": response.headers.get("Last-Modified"),
                     "downloaded_at": datetime.utcnow().isoformat()
                 }
             

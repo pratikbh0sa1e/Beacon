@@ -94,6 +94,19 @@ class PageHashTracker:
             # Return a timestamp-based hash as fallback
             return hashlib.sha256(f"{url}_{datetime.utcnow().isoformat()}".encode()).hexdigest()
     
+    def _page_exists_in_db(self, url: str, db: Session) -> bool:
+        """Check whether a page URL has already been tracked in the database."""
+        if url in self.hash_cache:
+            return True
+        try:
+            exists = db.query(ScrapedDocumentTracker.id).filter(
+                ScrapedDocumentTracker.document_url == url
+            ).first()
+            return exists is not None
+        except Exception as e:
+            logger.error(f"Error checking if page exists {url}: {e}")
+            return False
+
     def has_page_changed(self, url: str, current_hash: str, db: Session) -> Dict[str, Any]:
         """
         Check if page has changed since last scrape

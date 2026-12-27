@@ -80,6 +80,12 @@ def retry_with_backoff(
         
         except retriable_exceptions as e:
             last_exception = e
+
+            # Do not retry non-retriable HTTP 4xx errors (400, 401, 403, 404, etc.)
+            if isinstance(e, requests.exceptions.HTTPError) and e.response is not None:
+                if not is_retriable_http_error(e.response.status_code):
+                    logger.warning(f"Non-retriable HTTP {e.response.status_code}: {str(e)}")
+                    raise
             
             if attempt == max_retries - 1:
                 # Last attempt failed
@@ -89,8 +95,10 @@ def retry_with_backoff(
                 )
                 raise
             
-            # Calculate delay with exponential backoff
-            delay = min(base_delay * (exponential_base ** attempt), max_delay)
+            # Calculate delay with exponential backoff + full jitter (avoids thundering herd)
+            import random
+            cap_delay = min(base_delay * (exponential_base ** attempt), max_delay)
+            delay = random.uniform(cap_delay * 0.5, cap_delay)
             
             logger.warning(
                 f"Attempt {attempt + 1}/{max_retries} failed: {str(e)}. "
