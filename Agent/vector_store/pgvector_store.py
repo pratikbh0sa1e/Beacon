@@ -277,24 +277,139 @@ class PGVectorStore:
             close_db = True
         
         try:
-            embeddings = db.query(DocumentEmbedding).filter(
-                DocumentEmbedding.document_id == document_id
-            ).all()
-            
-            for embedding in embeddings:
-                if visibility_level is not None:
-                    embedding.visibility_level = visibility_level
-                if institution_id is not None:
-                    embedding.institution_id = institution_id
-                if approval_status is not None:
-                    embedding.approval_status = approval_status
+            update_values = {}
+            if visibility_level is not None:
+                update_values[DocumentEmbedding.visibility_level] = visibility_level
+            if institution_id is not None:
+                update_values[DocumentEmbedding.institution_id] = institution_id
+            if approval_status is not None:
+                update_values[DocumentEmbedding.approval_status] = approval_status
+
+            if not update_values:
+                return
+
+            updated_count = (
+                db.query(DocumentEmbedding)
+                .filter(DocumentEmbedding.document_id == document_id)
+                .update(update_values, synchronize_session=False)
+            )
             
             db.commit()
-            logger.info(f"Updated metadata for {len(embeddings)} embeddings of document {document_id}")
+            logger.info(f"Bulk-updated metadata for {updated_count} embeddings of document {document_id}")
         except Exception as e:
             db.rollback()
             logger.error(f"Error updating metadata for document {document_id}: {str(e)}")
             raise
+        finally:
+            if close_db:
+                db.close()
+
+    @staticmethod
+    def reciprocal_rank_fusion(
+        ranked_lists: List[List[Dict]],
+        rrf_k: int = 30,
+        id_keys: tuple = ("document_id", "chunk_index"),
+    ) -> List[Dict]:
+        """Fuse multiple ranked result lists using Reciprocal Rank Fusion (Cormack et al. 2009).
+
+        score(d) = sum_{r in ranked_lists} 1 / (rrf_k + rank_r(d))  (1-indexed ranks)
+        Defaults to rrf_k=30 (tuned for narrow legal/policy corpora; use 60 for broad semantic search).
+        """
+        fused_scores: Dict[tuple, float] = {}
+        items_by_key: Dict[tuple, Dict] = {}
+
+        for result_list in ranked_lists:
+            for rank, item in enumerate(result_list, start=1):
+                key = tuple(item.get(k) for k in id_keys)
+                fused_scores[key] = fused_scores.get(key, 0.0) + (1.0 / (rrf_k + rank))
+                if key not in items_by_key or item.get("score", 0.0) > items_by_key[key].get("score", 0.0):
+                    items_by_key[key] = dict(item)
+
+        merged = []
+        for key, rrf_score in sorted(fused_scores.items(), key=lambda kv: kv[1], reverse=True):
+            entry = items_by_key[key]
+            entry["rrf_score"] = rrf_score
+            entry["score"] = rrf_score
+            merged.append(entry)
+        return merged
+
+    def hybrid_search_rrf(
+        self,
+        query_text: str,
+        query_embedding: Union[np.ndarray, List[float]],
+        top_k: int = 10,
+        candidate_k: int = 40,
+        rrf_k: int = 30,
+        user_role: Optional[str] = None,
+        user_institution_id: Optional[int] = None,
+        document_id_filter: Optional[int] = None,
+        document_ids: Optional[List[int]] = None,
+        db: Optional[Session] = None,
+    ) -> List[Dict]:
+        """True corpus-wide Hybrid Search: pgvector cosine HNSW + Postgres FTS fused via RRF."""
+        from sqlalchemy import func
+
+        close_db = False
+        if db is None:
+            db = SessionLocal()
+            close_db = True
+
+        try:
+            # 1. Dense semantic candidates
+            dense_results = self.search(
+                query_embedding=query_embedding,
+                top_k=candidate_k,
+                user_role=user_role,
+                user_institution_id=user_institution_id,
+                document_id_filter=document_id_filter,
+                document_ids=document_ids,
+                db=db,
+            )
+
+            # 2. Sparse lexical candidates (corpus-wide PostgreSQL full-text search)
+            ts_query = func.websearch_to_tsquery("english", query_text)
+            ts_vec = func.to_tsvector("english", func.coalesce(DocumentEmbedding.chunk_text, ""))
+            rank_col = func.ts_rank_cd(ts_vec, ts_query).label("fts_rank")
+
+            fts_q = db.query(DocumentEmbedding, rank_col).filter(ts_vec.op("@@")(ts_query))
+            if document_id_filter is not None:
+                fts_q = fts_q.filter(DocumentEmbedding.document_id == document_id_filter)
+            if document_ids is not None:
+                if not document_ids:
+                    return dense_results[:top_k]
+                fts_q = fts_q.filter(DocumentEmbedding.document_id.in_(document_ids))
+
+            if user_role:
+                role_filters = self._build_role_filters(user_role, user_institution_id)
+                if role_filters is not None:
+                    fts_q = fts_q.filter(role_filters)
+            else:
+                fts_q = fts_q.filter(DocumentEmbedding.visibility_level == "public")
+
+            fts_q = fts_q.filter(DocumentEmbedding.approval_status.in_(["approved", "pending"]))
+            fts_rows = fts_q.order_by(rank_col.desc()).limit(candidate_k).all()
+
+            sparse_results = [
+                {
+                    "text": row.chunk_text,
+                    "score": float(fts_rank or 0.0),
+                    "metadata": row.chunk_metadata or {},
+                    "document_id": row.document_id,
+                    "chunk_index": row.chunk_index,
+                    "approval_status": row.approval_status,
+                    "visibility_level": row.visibility_level,
+                    "institution_id": row.institution_id,
+                }
+                for row, fts_rank in fts_rows
+            ]
+
+            if not sparse_results:
+                return dense_results[:top_k]
+            if not dense_results:
+                return sparse_results[:top_k]
+
+            fused = self.reciprocal_rank_fusion([dense_results, sparse_results], rrf_k=rrf_k)
+            return fused[:top_k]
         finally:
             if close_db:
                 db.close()

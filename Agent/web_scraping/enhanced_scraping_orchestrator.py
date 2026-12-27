@@ -447,10 +447,30 @@ class EnhancedScrapingOrchestrator:
         doc_url = doc_info['url']
         doc_title = doc_info['title']
         
+        import os
+        from Agent.web_scraping.pdf_downloader import PDFDownloader
+        from backend.utils.text_extractor import extract_text
+
+        downloader = PDFDownloader()
+        downloaded_path = None
         try:
-            # For this example, we'll simulate content extraction
-            # In real implementation, you'd download and extract the document
-            doc_content = f"Simulated content for {doc_title}"
+            dl_result = downloader.download_document(doc_url)
+            if dl_result.get('status') != 'success' or not dl_result.get('filepath'):
+                return {
+                    'status': 'error',
+                    'message': dl_result.get('error', 'Download failed'),
+                    'url': doc_url,
+                }
+
+            downloaded_path = dl_result['filepath']
+            ext = os.path.splitext(downloaded_path)[1].lstrip('.').lower() or 'pdf'
+            doc_content = extract_text(downloaded_path, ext)
+            if not doc_content or not doc_content.strip():
+                return {
+                    'status': 'skipped',
+                    'message': 'No text extracted from document',
+                    'url': doc_url,
+                }
             
             # Step 1: Check document identity
             identity_result = self.document_identity_manager.check_document_identity(
@@ -469,8 +489,14 @@ class EnhancedScrapingOrchestrator:
             return {
                 'status': 'error',
                 'message': str(e),
-                'url': doc_url
+                'url': doc_url,
             }
+        finally:
+            if downloaded_path and os.path.exists(downloaded_path):
+                try:
+                    os.unlink(downloaded_path)
+                except OSError:
+                    pass
     
     def get_orchestrator_statistics(self, source_id: Optional[int] = None) -> Dict[str, Any]:
         """Get comprehensive statistics from all components"""
