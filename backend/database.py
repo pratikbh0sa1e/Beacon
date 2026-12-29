@@ -2,7 +2,8 @@ from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, D
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.pool import NullPool
+from urllib.parse import quote_plus
+from sqlalchemy.pool import NullPool, QueuePool
 from pgvector.sqlalchemy import Vector
 from datetime import datetime
 import os
@@ -11,28 +12,41 @@ from sqlalchemy import UniqueConstraint
 
 load_dotenv()
 
-# Construct DATABASE_URL from individual components
+# Construct DATABASE_URL from individual components (URL-encode password for special chars)
 DATABASE_HOSTNAME = os.getenv("DATABASE_HOSTNAME")
 DATABASE_PORT = os.getenv("DATABASE_PORT")
 DATABASE_NAME = os.getenv("DATABASE_NAME")
 DATABASE_USERNAME = os.getenv("DATABASE_USERNAME")
-DATABASE_PASSWORD = os.getenv("DATABASE_PASSWORD")
+DATABASE_PASSWORD = os.getenv("DATABASE_PASSWORD") or ""
 
-DATABASE_URL = f"postgresql://{DATABASE_USERNAME}:{DATABASE_PASSWORD}@{DATABASE_HOSTNAME}:{DATABASE_PORT}/{DATABASE_NAME}"
+DATABASE_URL = (
+    f"postgresql://{DATABASE_USERNAME}:{quote_plus(DATABASE_PASSWORD)}"
+    f"@{DATABASE_HOSTNAME}:{DATABASE_PORT}/{DATABASE_NAME}"
+)
 
-# Create engine with NullPool for Supabase pooler compatibility
-# NullPool creates a new connection for each request and closes it immediately
-# This prevents SASL authentication issues with Supabase's connection pooler
-engine = create_engine(
-    DATABASE_URL,
-    poolclass=NullPool,  # Use NullPool to avoid connection pooling issues
-    echo=False,  # Disable SQL logging in production for performance
-    connect_args={
+# Use bounded QueuePool by default for lower per-request TLS latency.
+# Set DB_USE_NULLPOOL=true if required by a specific external transaction pooler.
+_use_nullpool = os.getenv("DB_USE_NULLPOOL", "false").lower() == "true"
+_engine_kwargs = {
+    "echo": False,
+    "connect_args": {
         "connect_timeout": 10,
         "application_name": "beacon_app",
         "sslmode": "require",
-    }
-)
+    },
+}
+if _use_nullpool:
+    _engine_kwargs["poolclass"] = NullPool
+else:
+    _engine_kwargs.update(
+        poolclass=QueuePool,
+        pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+        max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
+        pool_pre_ping=True,
+        pool_recycle=int(os.getenv("DB_POOL_RECYCLE", "300")),
+    )
+
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()

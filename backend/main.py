@@ -113,6 +113,10 @@ app.add_middleware(
 # GZip compression middleware for faster response times
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
+# Sliding-window rate limiting middleware for auth, chat, scraping, and analysis routes
+from backend.utils.rate_limiter import RateLimitMiddleware
+app.add_middleware(RateLimitMiddleware)
+
 # Include routers
 app.include_router(auth_router.router, prefix="/auth", tags=["authentication"])
 app.include_router(user_router.router, prefix="/users", tags=["user-management"])
