@@ -1,7 +1,7 @@
 """ReAct agent with LangGraph for policy Q&A with quota management"""
 import logging
 import os
-from typing import TypedDict, Annotated, Sequence, AsyncGenerator, List
+from typing import TypedDict, Annotated, Sequence, AsyncGenerator, List, Optional
 from pathlib import Path
 import operator
 import re
@@ -23,7 +23,6 @@ from langchain.agents import AgentExecutor, create_tool_calling_agent
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain.callbacks.base import BaseCallbackHandler
 from pydantic import BaseModel, Field
-from typing import Optional
 
 from Agent.tools.lazy_search_tools import (
     search_documents_lazy,
