@@ -1,35 +1,43 @@
-// FeatureCard.jsx - Individual feature card component
-
 import React from "react";
 import { motion } from "framer-motion";
-import { Card, CardContent } from "../ui/card";
+import { cn } from "../../lib/utils";
 
-export const FeatureCard = ({ icon: Icon, title, description, delay = 0 }) => {
+export const FeatureCard = ({
+  icon: Icon,
+  title,
+  description,
+  index = 0,
+  delay = 0,
+  featured = false,
+}) => {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 14 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-100px" }}
-      transition={{ duration: 0.5, delay }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.3, delay, ease: [0.22, 1, 0.36, 1] }}
+      className={cn(
+        "surface-interactive p-6 flex flex-col justify-between gap-5",
+        featured && "md:col-span-2 bg-gradient-to-br from-card to-secondary/40"
+      )}
     >
-      <Card className="glass-card h-full hover:neon-glow transition-all duration-300 group">
-        <CardContent className="p-6">
-          <div className="flex flex-col items-center text-center space-y-4">
-            {/* Icon */}
-            <div className="h-16 w-16 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
-              <Icon className="h-8 w-8 text-primary-foreground" />
-            </div>
+      <div className="flex items-start justify-between gap-4">
+        <div className="h-10 w-10 rounded-md bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0">
+          <Icon className="h-[18px] w-[18px] text-primary" />
+        </div>
+        <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+          {String(index + 1).padStart(2, "0")}
+        </span>
+      </div>
 
-            {/* Title */}
-            <h3 className="text-xl font-semibold">{title}</h3>
-
-            {/* Description */}
-            <p className="text-muted-foreground text-sm leading-relaxed">
-              {description}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="space-y-1.5">
+        <h3 className="font-heading text-lg font-semibold tracking-tight text-foreground">
+          {title}
+        </h3>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          {description}
+        </p>
+      </div>
     </motion.div>
   );
 };

@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { MotionConfig } from "framer-motion";
 import { Toaster } from "sonner";
 import { useAuthStore } from "./stores/authStore";
 import { useThemeStore } from "./stores/themeStore";
@@ -98,10 +99,11 @@ const App = () => {
   }, [initTheme, initAuth]);
 
   return (
-    <BrowserRouter>
-      <ActivityTracker />
-      <SessionWarningModal />
-      <Toaster position="top-right" richColors closeButton theme={theme} />
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <ActivityTracker />
+        <SessionWarningModal />
+        <Toaster position="top-right" richColors closeButton theme={theme} />
 
       <Routes>
         <Route
@@ -313,6 +315,7 @@ const App = () => {
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </BrowserRouter>
+    </MotionConfig>
   );
 };
 

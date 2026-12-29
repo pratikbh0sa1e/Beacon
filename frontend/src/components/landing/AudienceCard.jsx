@@ -1,35 +1,26 @@
-// AudienceCard.jsx - Individual audience card component
-
 import React from "react";
 import { motion } from "framer-motion";
-import { Card, CardContent } from "../ui/card";
 
 export const AudienceCard = ({ icon: Icon, title, description, delay = 0 }) => {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-100px" }}
-      transition={{ duration: 0.5, delay }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.25, delay, ease: [0.22, 1, 0.36, 1] }}
+      className="surface-interactive p-6 flex flex-col gap-4 h-full"
     >
-      <Card className="glass-card h-full hover:neon-glow transition-all duration-300 group">
-        <CardContent className="p-6">
-          <div className="flex flex-col items-center text-center space-y-4">
-            {/* Icon */}
-            <div className="h-14 w-14 rounded-lg bg-gradient-to-br from-primary/20 to-accent/20 flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
-              <Icon className="h-7 w-7 text-primary" />
-            </div>
-
-            {/* Title */}
-            <h3 className="text-lg font-semibold">{title}</h3>
-
-            {/* Description */}
-            <p className="text-muted-foreground text-sm leading-relaxed">
-              {description}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+      <div className="h-10 w-10 rounded-md bg-primary/10 border border-primary/20 flex items-center justify-center flex-shrink-0">
+        <Icon className="h-[18px] w-[18px] text-primary" />
+      </div>
+      <div className="space-y-1.5">
+        <h3 className="font-heading text-base font-semibold tracking-tight text-foreground">
+          {title}
+        </h3>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          {description}
+        </p>
+      </div>
     </motion.div>
   );
 };

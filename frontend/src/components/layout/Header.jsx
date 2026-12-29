@@ -1,7 +1,15 @@
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { Bell, Menu, Moon, Sun, LogOut, User, Settings } from "lucide-react";
+import {
+  Bell,
+  Menu,
+  Moon,
+  Sun,
+  LogOut,
+  User,
+  Settings,
+  Search,
+} from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
 import { useThemeStore } from "../../stores/themeStore";
 import { notificationAPI } from "../../services/api";
@@ -16,10 +24,9 @@ import {
 } from "../ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTrigger } from "../ui/sheet";
 import { Avatar, AvatarFallback } from "../ui/avatar";
-import { Badge } from "../ui/badge";
 import { NotificationPanel } from "../notifications/NotificationPanel";
 
-export const Header = ({ onMenuClick }) => {
+export const Header = ({ onMenuClick, onOpenCommand }) => {
   const { user, logout } = useAuthStore();
   const { theme, toggleTheme } = useThemeStore();
   const navigate = useNavigate();
@@ -27,24 +34,25 @@ export const Header = ({ onMenuClick }) => {
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
-    if (!user) return; // Don't poll if user is not logged in
+    if (!user) return;
+    let active = true;
+
+    const fetchUnreadCount = async () => {
+      try {
+        const response = await notificationAPI.unreadCount();
+        if (active) setUnreadCount(response.data.unread_count || 0);
+      } catch {
+        if (active) setUnreadCount(0);
+      }
+    };
 
     fetchUnreadCount();
-    // Poll for new notifications every 30 seconds
     const interval = setInterval(fetchUnreadCount, 30000);
-    return () => clearInterval(interval);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
   }, [user]);
-
-  const fetchUnreadCount = async () => {
-    try {
-      const response = await notificationAPI.unreadCount();
-      setUnreadCount(response.data.unread_count || 0);
-    } catch (error) {
-      // Silently fail - don't show misleading count
-      console.error("Failed to fetch notification count:", error);
-      setUnreadCount(0);
-    }
-  };
 
   const handleLogout = () => {
     logout();
@@ -61,72 +69,97 @@ export const Header = ({ onMenuClick }) => {
       .slice(0, 2);
   };
 
-  const getDisplayName = () => {
-    return user?.name || "User";
-  };
+  const roleLabel = user?.role ? user.role.replace(/_/g, " ") : "user";
 
   return (
-    <motion.header
-      initial={{ y: -100 }}
-      animate={{ y: 0 }}
-      className="sticky top-0 z-50 w-full border-b border-border/40 glass-card"
-    >
-      {/* <div className="container flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8"> */}
-      <div className="w-full flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-50 w-full h-14 border-b border-border bg-card/90 backdrop-blur-md">
+      <div className="h-full w-full flex items-center justify-between gap-4 px-3 sm:px-5">
+        {/* Left: Sidebar toggle + Brand */}
+        <div className="flex items-center gap-2.5 min-w-0">
           <Button
             variant="ghost"
             size="icon"
-            // className="lg:hidden"
             onClick={onMenuClick}
+            aria-label="Toggle navigation sidebar"
+            className="h-9 w-9 text-muted-foreground hover:text-foreground"
           >
-            <Menu className="h-5 w-5" />
+            <Menu className="h-[18px] w-[18px]" />
           </Button>
-          <Link to="/" className="flex items-center space-x-3">
-            <div className="relative">
-              <div className="h-9 w-9 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center neon-glow">
-                <span className="text-lg font-bold text-primary-foreground">
-                  B
-                </span>
-              </div>
+          <Link to="/" className="flex items-center gap-2.5 group">
+            <div className="h-8 w-8 rounded-md bg-primary flex items-center justify-center shadow-subtle transition-transform duration-150 group-hover:scale-[1.03]">
+              <span className="font-heading text-sm font-bold text-primary-foreground tracking-tight">
+                B
+              </span>
             </div>
-            <div className="hidden sm:block">
-              <h1 className="text-xl font-bold gradient-text">BEACON</h1>
-              <p className="text-xs text-muted-foreground">
-                Document Intelligence
-              </p>
+            <div className="hidden sm:flex items-baseline gap-2">
+              <span className="font-heading text-base font-semibold tracking-tight text-foreground">
+                BEACON
+              </span>
+              <span className="hidden md:inline font-mono text-[10px] uppercase tracking-wider text-muted-foreground border border-border rounded px-1.5 py-0.5">
+                Policy AI
+              </span>
             </div>
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Center: Global Command Palette Trigger */}
+        <div className="flex-1 max-w-md hidden sm:flex justify-center">
+          <button
+            type="button"
+            onClick={onOpenCommand}
+            className="w-full max-w-sm h-9 px-3 flex items-center justify-between gap-2 rounded-md border border-border bg-background/80 hover:bg-surface-hover text-sm text-muted-foreground transition-colors"
+            aria-label="Open command palette"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Search className="h-3.5 w-3.5 flex-shrink-0" />
+              <span className="truncate">Search pages &amp; actions...</span>
+            </span>
+            <kbd className="hidden md:inline-flex items-center gap-0.5 rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+              Ctrl K
+            </kbd>
+          </button>
+        </div>
+
+        {/* Right: Actions */}
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={onOpenCommand}
+            className="sm:hidden h-9 w-9 text-muted-foreground"
+            aria-label="Search"
+          >
+            <Search className="h-[18px] w-[18px]" />
+          </Button>
+
           <Button
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
-            className="relative"
+            className="h-9 w-9 text-muted-foreground hover:text-foreground"
+            aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
           >
             {theme === "dark" ? (
-              <Sun className="h-5 w-5" />
+              <Sun className="h-[18px] w-[18px]" />
             ) : (
-              <Moon className="h-5 w-5" />
+              <Moon className="h-[18px] w-[18px]" />
             )}
           </Button>
 
           <Sheet open={notificationOpen} onOpenChange={setNotificationOpen}>
             <SheetTrigger asChild>
-              <Button variant="ghost" size="icon" className="relative">
-                <Bell className="h-5 w-5" />
+              <Button
+                variant="ghost"
+                size="icon"
+                className="relative h-9 w-9 text-muted-foreground hover:text-foreground"
+                aria-label="Notifications"
+              >
+                <Bell className="h-[18px] w-[18px]" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-destructive animate-pulse" />
-                )}
-                {unreadCount > 0 && (
-                  <Badge
-                    variant="destructive"
-                    className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs"
-                  >
-                    {unreadCount > 9 ? "9+" : unreadCount}
-                  </Badge>
+                  <span className="absolute top-1.5 right-1.5 flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full rounded-full bg-destructive opacity-75 animate-ping" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-destructive" />
+                  </span>
                 )}
               </Button>
             </SheetTrigger>
@@ -135,32 +168,41 @@ export const Header = ({ onMenuClick }) => {
             </SheetContent>
           </Sheet>
 
+          <div className="h-5 w-px bg-border mx-1 hidden sm:block" />
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="relative h-10 px-2 gap-2">
-                <Avatar className="h-8 w-8 border-2 border-primary/50">
-                  <AvatarFallback className="bg-primary/10 text-primary">
+              <Button
+                variant="ghost"
+                className="h-9 px-2 gap-2.5 rounded-md hover:bg-surface-hover"
+              >
+                <Avatar className="h-7 w-7 border border-border">
+                  <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
                     {getInitials(user?.name || user?.email)}
                   </AvatarFallback>
                 </Avatar>
-                <div className="hidden md:flex flex-col items-end">
-                  <span className="text-sm font-medium truncate max-w-[120px]">
-                    {getDisplayName()}
+                <div className="hidden md:flex flex-col items-start leading-tight">
+                  <span className="text-xs font-medium text-foreground truncate max-w-[120px]">
+                    {user?.name || "User"}
                   </span>
-                  <Badge variant="outline" className="text-xs h-5">
-                    {user?.role?.replace("_", " ")}
-                  </Badge>
+                  <span className="font-mono text-[10px] text-muted-foreground capitalize">
+                    {roleLabel}
+                  </span>
                 </div>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 glass-card">
-              <DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuLabel className="font-normal">
                 <div className="flex flex-col space-y-1">
-                  <p className="text-sm font-medium">{getDisplayName()}</p>
-                  <p className="text-xs text-muted-foreground">{user?.email}</p>
-                  <Badge variant="outline" className="text-xs w-fit mt-1">
-                    {user?.role?.replace("_", " ")}
-                  </Badge>
+                  <p className="text-sm font-medium text-foreground">
+                    {user?.name || "User"}
+                  </p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {user?.email}
+                  </p>
+                  <span className="font-mono text-[10px] uppercase tracking-wide text-primary bg-primary/10 rounded px-1.5 py-0.5 w-fit mt-1">
+                    {roleLabel}
+                  </span>
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
@@ -175,15 +217,15 @@ export const Header = ({ onMenuClick }) => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={handleLogout}
-                className="text-destructive"
+                className="text-destructive focus:text-destructive"
               >
                 <LogOut className="mr-2 h-4 w-4" />
-                <span>Log out</span>
+                <span>Sign out</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </div>
-    </motion.header>
+    </header>
   );
 };

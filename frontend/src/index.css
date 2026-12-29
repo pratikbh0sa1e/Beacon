@@ -1,113 +1,99 @@
-/* 1. IMPORT MUST BE FIRST */
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap");
-
-/* 2. TAILWIND DIRECTIVES SECOND */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* 3. YOUR CUSTOM STYLES */
 @layer base {
   :root {
-    /* Light theme (default) */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    /* Editorial Civic-Tech — Light Theme (default) */
+    --background: 220 25% 98%;         /* Crisp alabaster #F8FAFC */
+    --foreground: 222 47% 11%;         /* Deep ink slate #0F172A */
+    --surface: 0 0% 100%;              /* Elevated pure white */
+    --surface-hover: 214 32% 96%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 222 47% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 184 70% 45%;
-    --primary-foreground: 210 40% 98%;
-    --primary-glow: 189 100% 51%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 189 100% 51%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --success: 142 70% 45%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 10%;
-    --pending: 45 93% 47%;
-    --pending-foreground: 0 0% 10%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 184 70% 45%;
-    --radius: 0.75rem;
-    --gradient-primary: linear-gradient(
-      135deg,
-      hsl(184 70% 59%),
-      hsl(189 100% 51%)
-    );
-    --gradient-subtle: linear-gradient(
-      180deg,
-      hsl(230 35% 7%),
-      hsl(230 40% 10%)
-    );
-    --gradient-glow: linear-gradient(
-      135deg,
-      hsl(184 70% 59% / 0.1),
-      hsl(189 100% 51% / 0.1)
-    );
-    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.05);
-    --shadow-md: 0 4px 6px -1px hsl(0 0% 0% / 0.1),
-      0 2px 4px -1px hsl(0 0% 0% / 0.06);
-    --shadow-lg: 0 10px 15px -3px hsl(0 0% 0% / 0.1),
-      0 4px 6px -2px hsl(0 0% 0% / 0.05);
-    --shadow-glow: 0 0 20px hsl(184 70% 59% / 0.3),
-      0 0 40px hsl(189 100% 51% / 0.2);
-    --shadow-glow-strong: 0 0 30px hsl(184 70% 59% / 0.5),
-      0 0 60px hsl(189 100% 51% / 0.3);
-    --transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+    --popover-foreground: 222 47% 11%;
+    --primary: 175 77% 26%;            /* Authoritative Civic Teal #0F766E */
+    --primary-foreground: 0 0% 100%;
+    --primary-glow: 173 80% 40%;       /* Refined Teal accent #14B8A6 */
+    --secondary: 214 32% 95%;
+    --secondary-foreground: 222 47% 16%;
+    --muted: 214 32% 95%;
+    --muted-foreground: 215 16% 42%;   /* WCAG AA contrast >= 4.5:1 */
+    --accent: 174 62% 32%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 69% 31%;
+    --success-foreground: 0 0% 100%;
+    --warning: 32 95% 40%;
+    --warning-foreground: 0 0% 100%;
+    --info: 217 72% 45%;
+    --info-foreground: 0 0% 100%;
+    --pending: 38 92% 44%;
+    --pending-foreground: 0 0% 100%;
+    --border: 214 25% 89%;
+    --input: 214 25% 86%;
+    --ring: 175 77% 26%;
+    --radius: 0.625rem;
+    --chart-1: 175 77% 26%;
+    --chart-2: 217 72% 45%;
+    --chart-3: 152 69% 31%;
+    --chart-4: 32 95% 44%;
+    --chart-5: 262 52% 47%;
+    --gradient-primary: linear-gradient(135deg, hsl(175 77% 26%), hsl(186 72% 30%));
+    --gradient-subtle: linear-gradient(180deg, hsl(220 25% 98%), hsl(214 30% 96%));
+    --gradient-glow: linear-gradient(135deg, hsl(175 77% 26% / 0.06), hsl(186 72% 30% / 0.04));
+    --shadow-sm: 0 1px 2px 0 hsl(222 47% 11% / 0.04);
+    --shadow-md: 0 4px 12px -2px hsl(222 47% 11% / 0.06), 0 1px 3px 0 hsl(222 47% 11% / 0.04);
+    --shadow-lg: 0 12px 28px -6px hsl(222 47% 11% / 0.09), 0 4px 8px -2px hsl(222 47% 11% / 0.04);
+    --transition-smooth: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    --transition-fast: 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .dark {
-    /* Dark theme */
-    --background: 230 35% 7%;
-    --foreground: 180 40% 95%;
-    --card: 230 30% 10%;
-    --card-foreground: 180 30% 92%;
-    --popover: 230 30% 12%;
-    --popover-foreground: 180 30% 92%;
-    --primary: 184 70% 59%;
-    --primary-foreground: 230 35% 7%;
-    --primary-glow: 189 100% 51%;
-    --secondary: 230 40% 15%;
-    --secondary-foreground: 180 30% 92%;
-    --muted: 230 30% 20%;
-    --muted-foreground: 180 15% 60%;
-    --accent: 189 100% 51%;
-    --accent-foreground: 230 35% 7%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 142 70% 45%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 10%;
-    --pending: 45 93% 47%;
-    --pending-foreground: 0 0% 10%;
-    --border: 230 30% 18%;
-    --input: 230 30% 18%;
-    --ring: 184 70% 59%;
-    --gradient-primary: linear-gradient(
-      135deg,
-      hsl(184 70% 59%),
-      hsl(189 100% 51%)
-    );
-    --gradient-subtle: linear-gradient(
-      180deg,
-      hsl(230 35% 7%),
-      hsl(230 40% 10%)
-    );
-    --gradient-glow: linear-gradient(
-      135deg,
-      hsl(184 70% 59% / 0.1),
-      hsl(189 100% 51% / 0.1)
-    );
+    /* Editorial Civic-Tech — Dark Theme (Linear / Vercel precision) */
+    --background: 222 30% 6%;          /* Obsidian slate #0B0E14 */
+    --foreground: 210 25% 93%;         /* Soft crisp white #E8EDF2 */
+    --surface: 222 25% 9%;             /* Card panel #12161F */
+    --surface-hover: 222 22% 13%;
+    --card: 222 25% 9%;
+    --card-foreground: 210 25% 93%;
+    --popover: 222 25% 11%;
+    --popover-foreground: 210 25% 93%;
+    --primary: 171 65% 48%;            /* Luminous refined teal #2BC9B2 */
+    --primary-foreground: 222 30% 6%;
+    --primary-glow: 171 72% 56%;
+    --secondary: 222 22% 13%;
+    --secondary-foreground: 210 25% 90%;
+    --muted: 222 20% 15%;
+    --muted-foreground: 215 16% 62%;   /* Accessible muted slate */
+    --accent: 174 58% 42%;
+    --accent-foreground: 222 30% 6%;
+    --destructive: 0 68% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 60% 45%;
+    --success-foreground: 222 30% 6%;
+    --warning: 38 92% 54%;
+    --warning-foreground: 222 30% 6%;
+    --info: 213 85% 62%;
+    --info-foreground: 222 30% 6%;
+    --pending: 42 92% 56%;
+    --pending-foreground: 222 30% 6%;
+    --border: 222 18% 17%;             /* Crisp 1px hairline */
+    --input: 222 18% 19%;
+    --ring: 171 65% 48%;
+    --chart-1: 171 65% 48%;
+    --chart-2: 213 85% 62%;
+    --chart-3: 152 60% 45%;
+    --chart-4: 38 92% 54%;
+    --chart-5: 262 72% 68%;
+    --gradient-primary: linear-gradient(135deg, hsl(171 65% 50%), hsl(186 70% 48%));
+    --gradient-subtle: linear-gradient(180deg, hsl(222 30% 6%), hsl(222 26% 8%));
+    --gradient-glow: linear-gradient(135deg, hsl(171 65% 48% / 0.08), hsl(186 70% 48% / 0.04));
+    --shadow-sm: 0 1px 2px 0 hsl(0 0% 0% / 0.25);
+    --shadow-md: 0 4px 12px -2px hsl(0 0% 0% / 0.35), 0 0 0 1px hsl(222 18% 20% / 0.35);
+    --shadow-lg: 0 16px 36px -8px hsl(0 0% 0% / 0.5), 0 0 0 1px hsl(222 18% 22% / 0.45);
   }
 }
 
@@ -115,49 +101,107 @@
   * {
     @apply border-border;
   }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-background text-foreground;
-    font-family: "Space Grotesk", "Inter", -apple-system, BlinkMacSystemFont,
-      "Segoe UI", sans-serif;
+    @apply bg-background text-foreground font-sans;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-heading tracking-tight;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
   }
   ::-webkit-scrollbar-track {
-    @apply bg-secondary;
+    background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    @apply bg-muted rounded-full;
+    background: hsl(var(--border));
+    border-radius: 9999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-primary/50;
+    background: hsl(var(--muted-foreground) / 0.5);
   }
 }
 
 @layer components {
+  /* Refined surface card — replaces heavy neon blur glassmorphism globally */
   .glass-card {
-    background: hsl(var(--card) / 0.6);
-    backdrop-filter: blur(12px);
-    border: 1px solid hsl(var(--border) / 0.5);
-    box-shadow: var(--shadow-md), inset 0 1px 0 0 hsl(var(--primary) / 0.1);
+    background: hsl(var(--card) / 0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--shadow-sm);
   }
+
+  .surface-panel {
+    @apply bg-card border border-border rounded-lg;
+    box-shadow: var(--shadow-sm);
+  }
+
+  .surface-interactive {
+    @apply bg-card border border-border rounded-lg transition-all duration-200;
+    box-shadow: var(--shadow-sm);
+  }
+  .surface-interactive:hover {
+    border-color: hsl(var(--primary) / 0.45);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* Tasteful elevation replacing garish neon glow */
   .neon-glow {
-    box-shadow: var(--shadow-glow);
+    box-shadow: 0 1px 2px 0 hsl(var(--primary) / 0.18),
+      0 4px 14px -2px hsl(var(--primary) / 0.18);
   }
   .neon-glow:hover {
-    box-shadow: var(--shadow-glow-strong);
+    box-shadow: 0 2px 4px 0 hsl(var(--primary) / 0.22),
+      0 8px 20px -4px hsl(var(--primary) / 0.28);
   }
+
   .gradient-text {
     background: var(--gradient-primary);
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;
   }
+
+  .section-eyebrow {
+    @apply inline-flex items-center gap-1.5 font-mono text-xs font-medium uppercase tracking-wider text-primary;
+  }
+
   .status-badge {
-    @apply inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium;
+    @apply inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border;
+  }
+
+  .hairline-grid {
+    background-image:
+      linear-gradient(to right, hsl(var(--border) / 0.45) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.45) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+
+  .skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      hsl(var(--muted)) 0%,
+      hsl(var(--muted-foreground) / 0.12) 50%,
+      hsl(var(--muted)) 100%
+    );
+    background-size: 200% 100%;
+    @apply animate-shimmer rounded-md;
   }
 }
 
@@ -169,17 +213,11 @@
   .scrollbar-hide::-webkit-scrollbar {
     display: none;
   }
-  button,
-  a,
-  input,
-  select,
-  textarea {
-    transition: background-color var(--transition-smooth),
-      border-color var(--transition-smooth), color var(--transition-smooth),
-      box-shadow var(--transition-smooth), opacity var(--transition-smooth);
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
-  
-  /* Reduced motion support */
+
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -192,7 +230,6 @@
   }
 }
 
-/* Extra layer block you had at the end */
 @layer base {
   [data-debug-wrapper="true"] {
     display: contents !important;

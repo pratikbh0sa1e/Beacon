@@ -1,5 +1,3 @@
-// FeaturesSection.jsx - Features section with all key capabilities
-
 import React from "react";
 import { FeatureCard } from "./FeatureCard";
 import {
@@ -14,73 +12,76 @@ import {
 
 const features = [
   {
-    icon: FileText,
-    title: "Multi-Format Support",
+    icon: Sparkles,
+    title: "Hybrid AI Search & Citations",
     description:
-      "Process PDF, DOCX, PPTX, and images with OCR support for scanned documents and multilingual text extraction.",
+      "Combines dense semantic retrieval (pgvector HNSW) with corpus-wide full-text search (tsvector GIN) fused via Reciprocal Rank Fusion — every answer links back to exact source documents.",
+    featured: true,
+  },
+  {
+    icon: FileText,
+    title: "Multi-Format Ingestion",
+    description:
+      "Process PDF, DOCX, PPTX, and scanned images with per-page OCR fallback and structured metadata extraction.",
   },
   {
     icon: Globe,
     title: "Multilingual Intelligence",
     description:
-      "100+ languages including Hindi, Tamil, Telugu, Bengali with cross-lingual search capabilities.",
+      "Support for English, Hindi, and regional languages with cross-lingual search across policy repositories.",
   },
   {
     icon: Mic,
     title: "Voice Queries",
     description:
-      "Ask questions via audio in 98+ languages with automatic transcription and AI-powered responses.",
-  },
-  {
-    icon: Sparkles,
-    title: "AI-Powered Search",
-    description:
-      "Hybrid retrieval combining semantic and keyword search with AI-generated answers and citations.",
+      "Submit questions via audio with automatic transcription routed straight into the citation-backed RAG pipeline.",
   },
   {
     icon: Shield,
-    title: "Role-Based Access",
+    title: "Role-Based Access Control",
     description:
-      "Granular permissions for developers, MoE admins, university administrators, and students.",
+      "Strict visibility boundaries for developers, ministry admins, university administrators, document officers, and students.",
   },
   {
     icon: CheckCircle,
     title: "Approval Workflows",
     description:
-      "Document review and approval system with status tracking and multi-level authorization.",
+      "Multi-stage document review with status tracking so only vetted policies become searchable across institutions.",
   },
   {
     icon: Quote,
-    title: "Citation Tracking",
+    title: "Verifiable Quote Grounding",
     description:
-      "All AI responses include source documents with page numbers and confidence scores for transparency.",
+      "Policy compliance checks verify cited quotes against normalized source text and compute compliance metrics deterministically.",
+    featured: true,
   },
 ];
 
 export const FeaturesSection = () => {
   return (
-    <section className="py-20 px-4">
-      <div className="container mx-auto max-w-7xl">
-        {/* Section Header */}
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">
-            Powerful Features for Policy Intelligence
+    <section id="features" className="py-20 lg:py-24 px-4 sm:px-6 lg:px-8 border-b border-border">
+      <div className="max-w-7xl mx-auto">
+        <div className="max-w-2xl mb-12 space-y-3">
+          <p className="section-eyebrow">Capabilities</p>
+          <h2 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            Built for rigorous policy work
           </h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            Everything you need to manage, search, and analyze government policies
-            with AI-powered intelligence.
+          <p className="text-base text-muted-foreground leading-relaxed">
+            Every layer — from ingestion and version lineage to hybrid retrieval
+            and access control — is designed for accuracy and institutional trust.
           </p>
         </div>
 
-        {/* Features Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {features.map((feature, index) => (
             <FeatureCard
               key={feature.title}
               icon={feature.icon}
               title={feature.title}
               description={feature.description}
-              delay={index * 0.1}
+              index={index}
+              delay={index * 0.04}
+              featured={feature.featured}
             />
           ))}
         </div>

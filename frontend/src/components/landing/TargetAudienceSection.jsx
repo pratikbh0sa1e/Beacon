@@ -1,5 +1,3 @@
-// TargetAudienceSection.jsx - Target audience section
-
 import React from "react";
 import { AudienceCard } from "./AudienceCard";
 import {
@@ -15,68 +13,62 @@ const audiences = [
     icon: Building2,
     title: "Ministry of Education (MoE)",
     description:
-      "Centralized policy management and cross-institutional oversight with comprehensive analytics and reporting.",
+      "Centralized policy governance and cross-institutional oversight with version lineage and analytics.",
   },
   {
     icon: GraduationCap,
     title: "Higher Education Bodies",
     description:
-      "AICTE, UGC, and university administrators managing institutional policies with approval workflows.",
+      "AICTE, UGC, and statutory councils managing circulars, guidelines, and multi-stage approvals.",
   },
   {
     icon: School,
     title: "University Administrators",
     description:
-      "Institution-specific document management with role-based access and multi-level approval systems.",
+      "Institution-scoped document repositories with granular RBAC and dedicated approval queues.",
   },
   {
     icon: Search,
     title: "Researchers & Faculty",
     description:
-      "Quick access to policy documents with AI-powered search, citations, and cross-referencing capabilities.",
+      "Rapid hybrid search across acts and amendments with verifiable citations and comparison tools.",
   },
   {
     icon: BookMarked,
     title: "Students",
     description:
-      "Access to public and institution-specific policy information with multilingual support and voice queries.",
+      "Clear access to approved public and institutional policies with multilingual and voice queries.",
   },
 ];
 
 export const TargetAudienceSection = () => {
   return (
-    <section className="py-20 px-4 bg-secondary/30">
-      <div className="container mx-auto max-w-7xl">
-        {/* Section Header */}
-        <div className="text-center mb-16">
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">
-            Built for Government & Education
+    <section
+      id="ecosystem"
+      className="py-20 lg:py-24 px-4 sm:px-6 lg:px-8 bg-secondary/35 border-b border-border"
+    >
+      <div className="max-w-7xl mx-auto">
+        <div className="max-w-2xl mb-12 space-y-3">
+          <p className="section-eyebrow">Ecosystem</p>
+          <h2 className="font-heading text-3xl sm:text-4xl font-semibold tracking-tight text-foreground">
+            Designed for the education governance hierarchy
           </h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto">
-            BEACON serves the entire education ecosystem with role-based access
-            and tailored features for each user type.
+          <p className="text-base text-muted-foreground leading-relaxed">
+            Every role sees the exact tools, documents, and approval workflows
+            aligned with their mandate.
           </p>
         </div>
 
-        {/* Audience Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {audiences.map((audience, index) => (
             <AudienceCard
               key={audience.title}
               icon={audience.icon}
               title={audience.title}
               description={audience.description}
-              delay={index * 0.1}
+              delay={index * 0.04}
             />
           ))}
-        </div>
-
-        {/* Additional Info */}
-        <div className="mt-12 text-center">
-          <p className="text-muted-foreground">
-            Designed specifically for the Indian education sector with support for
-            multiple languages and regional requirements.
-          </p>
         </div>
       </div>
     </section>
