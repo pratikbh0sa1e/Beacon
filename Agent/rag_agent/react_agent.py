@@ -4,8 +4,15 @@ import os
 from typing import TypedDict, Annotated, Sequence, AsyncGenerator, List
 from pathlib import Path
 import operator
+import re
 import time
+import uuid
 import asyncio
+from contextvars import ContextVar
+
+# Thread- and async-safe per-request user context (prevents concurrent RBAC bleed)
+_ctx_user_role: ContextVar[Optional[str]] = ContextVar("rag_user_role", default=None)
+_ctx_user_institution_id: ContextVar[Optional[int]] = ContextVar("rag_user_institution_id", default=None)
 
 from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
@@ -331,10 +338,6 @@ class PolicyRAGAgent:
             logger.error("Failed to initialize RAG agent LLM")
             raise ValueError(f"Could not initialize LLM provider: {provider}")
         
-        # User context for role-based access (will be set per query)
-        self.current_user_role = None
-        self.current_user_institution_id = None
-        
         # Setup tools and agent
         self._setup_tools()
         
@@ -343,6 +346,14 @@ class PolicyRAGAgent:
         self.graph = self._create_graph()
         
         logger.info("PolicyRAGAgent initialized successfully with quota management")
+
+    @property
+    def current_user_role(self) -> Optional[str]:
+        return _ctx_user_role.get()
+
+    @property
+    def current_user_institution_id(self) -> Optional[int]:
+        return _ctx_user_institution_id.get()
     
     def _initialize_llm(self, provider: str, google_api_key: str, temperature: float):
         """
@@ -802,10 +813,7 @@ REMEMBER: Search in English, respond in user's language!"""),
                 logger.warning(f"⚠️ Agent hit iteration limit (15) for query: {state['query'][:50]}...")
             
             state["response"] = result.get("output", "No response generated")
-            state["messages"].append({
-                "role": "assistant",
-                "content": state["response"]
-            })
+            # Do not mutate state["messages"] in place — LangGraph's operator.add reducer handles appending.
             
             # Extract citations from intermediate steps
             citations = []
@@ -903,22 +911,17 @@ REMEMBER: Search in English, respond in user's language!"""),
         elif num_citations >= 1:
             state["confidence"] = 0.85
         else:
-            state["confidence"] = 0.70
+            response_text = state.get("response", "") or ""
+            if response_text.startswith("Chat service temporarily unavailable") or response_text.startswith("Error processing query"):
+                state["confidence"] = 0.0
+            else:
+                state["confidence"] = 0.70
         
         return state
     
     def query(self, question: str, thread_id: str = None, user_role: str = None, user_institution_id: int = None) -> dict:
         """
-        Query the agent with user context for role-based access
-        
-        Args:
-            question: User question
-            thread_id: Thread ID for conversation memory
-            user_role: User's role for access control
-            user_institution_id: User's institution ID
-        
-        Returns:
-            Response dict with answer, citations, and confidence
+        Query the agent with thread-/async-safe user context for role-based access.
         """
         # Safe Unicode logging
         try:
@@ -926,71 +929,44 @@ REMEMBER: Search in English, respond in user's language!"""),
         except (UnicodeEncodeError, UnicodeDecodeError):
             logger.info(f"Query received: [Unicode query - {len(question)} chars] (role={user_role}, institution={user_institution_id})")
         
-        # Set user context for this query
-        self.current_user_role = user_role
-        self.current_user_institution_id = user_institution_id
+        # Bind per-request user context via ContextVar (never mutate shared singleton attributes)
+        role_token = _ctx_user_role.set(user_role)
+        inst_token = _ctx_user_institution_id.set(user_institution_id)
         
-        # Use unique thread_id per query to avoid Gemini function calling history issues
-        # TODO: Re-enable conversation memory once LangChain fixes Gemini function calling history
-        import uuid
-        if thread_id is None:
+        if not thread_id or thread_id == "default":
             thread_id = str(uuid.uuid4())
         
         config = {"configurable": {"thread_id": thread_id}}
         
         try:
-            # Get current state from memory (if exists)
-            current_state = None
-            try:
-                # Try to get the last state from checkpointer using get_tuple
-                checkpoint_tuple = self.memory.get_tuple(config)
-                if checkpoint_tuple and checkpoint_tuple.checkpoint:
-                    # Extract the state values from the checkpoint
-                    current_state = checkpoint_tuple.checkpoint.get("channel_values", {})
-                    if current_state and "messages" in current_state:
-                        logger.info(f"Loaded previous state with {len(current_state.get('messages', []))} messages")
-            except Exception as e:
-                logger.info(f"No previous state found, starting fresh: {e}")
-            
-            # Build new state by appending to existing messages
-            if current_state and "messages" in current_state:
-                # Append new user message to existing conversation
-                new_state = {
-                    "messages": current_state["messages"] + [{"role": "user", "content": question}],
-                    "query": question,
-                    "intent": "",
-                    "intent_confidence": 0.0,
-                    "extracted_params": {},
-                    "response": "",
-                    "format_type": "text",
-                    "structured_data": None,
-                    "citations": [],
-                    "confidence": 0.0
-                }
-            else:
-                # First message in conversation
-                new_state = {
-                    "messages": [{"role": "user", "content": question}],
-                    "query": question,
-                    "intent": "",
-                    "intent_confidence": 0.0,
-                    "extracted_params": {},
-                    "response": "",
-                    "format_type": "text",
-                    "structured_data": None,
-                    "citations": [],
-                    "confidence": 0.0
-                }
+            # Pass ONLY the new user message — LangGraph's operator.add reducer appends to checkpointed history
+            new_state = {
+                "messages": [{"role": "user", "content": question}],
+                "query": question,
+                "intent": "",
+                "intent_confidence": 0.0,
+                "extracted_params": {},
+                "response": "",
+                "format_type": "text",
+                "structured_data": None,
+                "citations": [],
+                "confidence": 0.0
+            }
             
             result = self.graph.invoke(new_state, config)
+            answer = result["response"]
+            is_unavailable = (
+                answer.startswith("Chat service temporarily unavailable")
+                or answer.startswith("Error processing query")
+            )
             
             return {
-                "answer": result["response"],
+                "answer": answer,
                 "format": result.get("format_type", "text"),
                 "data": result.get("structured_data"),
                 "citations": result["citations"],
-                "confidence": result["confidence"],
-                "status": "success"
+                "confidence": 0.0 if is_unavailable else result["confidence"],
+                "status": "error" if is_unavailable else "success"
             }
             
         except Exception as e:
@@ -1001,49 +977,33 @@ REMEMBER: Search in English, respond in user's language!"""),
                 "confidence": 0.0,
                 "status": "error"
             }
+        finally:
+            _ctx_user_role.reset(role_token)
+            _ctx_user_institution_id.reset(inst_token)
     
-    async def query_stream(self, question: str, thread_id: str = "default", user_role: str = None, user_institution_id: int = None) -> AsyncGenerator[dict, None]:
+    async def query_stream(self, question: str, thread_id: Optional[str] = None, user_role: str = None, user_institution_id: int = None) -> AsyncGenerator[dict, None]:
         """
-        Query the agent with streaming response
-        
-        Args:
-            question: User question
-            thread_id: Thread ID for conversation memory
-        
-        Yields:
-            Stream events:
-            - {"type": "content", "token": "...", "timestamp": ...}
-            - {"type": "citation", "citation": {...}, "timestamp": ...}
-            - {"type": "metadata", "confidence": 0.95, "status": "success", "timestamp": ...}
-        
-        Note: This uses the graph with MemorySaver checkpointer to maintain conversation history
+        Query the agent with streaming response (preserving Markdown & whitespace).
         """
         logger.info(f"Streaming query received: '{question}'")
         
         try:
-            # Use the query method which properly uses the graph with memory
-            # The graph.invoke() with thread_id config enables conversation memory via MemorySaver
-            result = await asyncio.to_thread(self.query, question, thread_id, user_role, user_institution_id)
+            effective_thread_id = thread_id if (thread_id and thread_id != "default") else str(uuid.uuid4())
+            result = await asyncio.to_thread(self.query, question, effective_thread_id, user_role, user_institution_id)
             
-            # Get the answer
             answer = result.get("answer", "")
             citations = result.get("citations", [])
             confidence = result.get("confidence", 0.0)
             
-            # Stream the answer word by word
-            words = answer.split()
-            for i, word in enumerate(words):
-                # Add space except for first word
-                token = word if i == 0 else f" {word}"
-                
+            # Stream tokens while preserving newlines, indentation, and Markdown formatting
+            tokens = re.findall(r'\S+\s*|\s+', answer)
+            for token in tokens:
                 yield {
                     "type": "content",
                     "token": token,
                     "timestamp": time.time()
                 }
-                
-                # Small delay to simulate streaming (adjust for faster/slower streaming)
-                await asyncio.sleep(0.05)
+                await asyncio.sleep(0.02)
             
             # Send citations
             for citation in citations:

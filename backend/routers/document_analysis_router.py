@@ -235,12 +235,12 @@ Be specific and reference the documents by name."""
         )
         logger.info("Sending to AI for analysis...")
         
-        # Set user context for RAG agent
-        rag_agent.current_user_role = current_user.role
-        rag_agent.current_user_institution_id = current_user.institution_id
-        
-        # Query the agent
-        response = rag_agent.query(analysis_prompt)
+        # Pass user context per request (thread-/async-safe via ContextVar)
+        response = rag_agent.query(
+            analysis_prompt,
+            user_role=current_user.role,
+            user_institution_id=current_user.institution_id,
+        )
         analysis_text = response.get('answer') or response.get('response') or 'Analysis failed'
         
         # Step 4: Save analysis to database (optional - implement if needed)
