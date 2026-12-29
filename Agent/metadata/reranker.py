@@ -34,8 +34,8 @@ class DocumentReranker:
         # Check if cloud-only mode is enabled
         self.cloud_only = os.getenv("CLOUD_ONLY_MODE", "true").lower() == "true"
         
-        # Get provider from parameter or environment
-        self.provider = provider or os.getenv("RERANKER_PROVIDER", "openrouter" if self.cloud_only else "local")
+        # Get provider from parameter or environment (default to Gemini in cloud-only mode)
+        self.provider = provider or os.getenv("RERANKER_PROVIDER", "gemini" if self.cloud_only else "local")
         self.google_api_key = google_api_key or os.getenv("GOOGLE_API_KEY")
         
         # Initialize quota manager
@@ -43,8 +43,8 @@ class DocumentReranker:
         
         # Force cloud provider in cloud-only mode
         if self.cloud_only and self.provider == "local":
-            self.provider = "openrouter"  # Prefer OpenRouter to save Gemini quota
-            logger.info("Cloud-only mode enabled - switching reranker from local to OpenRouter")
+            self.provider = "gemini"
+            logger.info("Cloud-only mode enabled - switching reranker from local to Gemini")
         
         # Initialize LLM
         self.llm = self._initialize_llm()
