@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { auditAPI, documentAPI, userAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { AnalyticsSkeleton } from "../../components/common/Skeletons";
 import {
   Card,
   CardContent,
@@ -120,7 +120,7 @@ export const AnalyticsPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Loading analytics..." />;
+    return <AnalyticsSkeleton />;
   }
 
   return (

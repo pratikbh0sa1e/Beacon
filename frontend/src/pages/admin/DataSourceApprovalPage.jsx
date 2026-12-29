@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { dataSourceAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { CardListSkeleton } from "../../components/common/Skeletons";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import {
@@ -122,7 +122,7 @@ export const DataSourceApprovalPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Loading pending requests..." />;
+    return <CardListSkeleton count={4} />;
   }
 
   return (

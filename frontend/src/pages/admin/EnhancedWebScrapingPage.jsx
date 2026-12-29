@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import ScrapingLogs from "../../components/ScrapingLogs.jsx";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { TablePageSkeleton } from "../../components/common/Skeletons";
 import {
   Card,
   CardContent,
@@ -263,8 +263,8 @@ export const EnhancedWebScrapingPage = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <LoadingSpinner />
+      <div className="container mx-auto px-4 py-8 max-w-7xl">
+        <TablePageSkeleton rows={5} cols={4} showStats />
       </div>
     );
   }

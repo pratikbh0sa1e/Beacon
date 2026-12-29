@@ -13,7 +13,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { documentAPI, bookmarkAPI } from "../services/api";
 import { PageHeader } from "../components/common/PageHeader";
-import { LoadingSpinner } from "../components/common/LoadingSpinner";
+import { CardGridSkeleton } from "../components/common/Skeletons";
 import { EmptyState } from "../components/common/EmptyState";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -210,7 +210,7 @@ export const BookmarksPage = () => {
       </Card>
 
       {loading ? (
-        <LoadingSpinner text="Loading bookmarks..." />
+        <CardGridSkeleton count={6} mode={viewMode} />
       ) : documents.length === 0 ? (
         <EmptyState
           title="No bookmarks yet"

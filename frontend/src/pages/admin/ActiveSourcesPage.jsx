@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { dataSourceAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { TablePageSkeleton } from "../../components/common/Skeletons";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import {
@@ -217,7 +217,7 @@ export const ActiveSourcesPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Loading active sources..." />;
+    return <TablePageSkeleton rows={5} cols={4} showStats />;
   }
 
   return (

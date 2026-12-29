@@ -15,7 +15,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { documentAPI, bookmarkAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { CardGridSkeleton } from "../../components/common/Skeletons";
 import { EmptyState } from "../../components/common/EmptyState";
 import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
@@ -240,7 +240,7 @@ export const DocumentExplorerPage = () => {
 
       {/* Content Area */}
       {loading ? (
-        <LoadingSpinner text="Loading documents..." />
+        <CardGridSkeleton count={6} mode={viewMode} />
       ) : documents.length === 0 ? (
         <EmptyState
           title="No documents found"

@@ -16,7 +16,7 @@ import {
 import { useNavigate } from "react-router-dom";
 import { approvalAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { CardListSkeleton } from "../../components/common/Skeletons";
 import { EmptyState } from "../../components/common/EmptyState";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -315,7 +315,7 @@ export const DocumentApprovalsPage = () => {
         {/* Pending Tab Content */}
         <TabsContent value="pending" className="space-y-4">
           {loading ? (
-            <LoadingSpinner text="Loading pending documents..." />
+            <CardListSkeleton count={4} />
           ) : documents.length === 0 ? (
             <EmptyState
               title="No pending approvals"
@@ -437,7 +437,7 @@ export const DocumentApprovalsPage = () => {
         {/* Approved Tab Content */}
         <TabsContent value="approved" className="space-y-4">
           {loading ? (
-            <LoadingSpinner text="Loading approved documents..." />
+            <CardListSkeleton count={4} />
           ) : documents.length === 0 ? (
             <EmptyState
               title="No approved documents"
@@ -534,7 +534,7 @@ export const DocumentApprovalsPage = () => {
         {/* Rejected Tab Content */}
         <TabsContent value="rejected" className="space-y-4">
           {loading ? (
-            <LoadingSpinner text="Loading rejected documents..." />
+            <CardListSkeleton count={4} />
           ) : documents.length === 0 ? (
             <EmptyState
               title="No rejected documents"

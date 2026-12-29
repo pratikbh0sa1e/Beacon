@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { dataSourceAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { TablePageSkeleton } from "../../components/common/Skeletons";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import { Card, CardContent } from "../../components/ui/card";
@@ -110,7 +110,7 @@ export const MyDataSourceRequestsPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Loading requests..." />;
+    return <TablePageSkeleton rows={5} cols={4} />;
   }
 
   return (

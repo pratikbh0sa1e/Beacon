@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { documentAPI } from "../../services/api";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { AnalyticsSkeleton } from "../../components/common/Skeletons";
 import {
   Card,
   CardContent,
@@ -140,7 +140,7 @@ export const SystemHealthPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Checking system health..." />;
+    return <AnalyticsSkeleton />;
   }
 
   const overallHealth = getOverallHealth();

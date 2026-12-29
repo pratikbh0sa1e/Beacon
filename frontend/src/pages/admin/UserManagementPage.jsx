@@ -13,7 +13,7 @@ import { userAPI } from "../../services/api";
 import { MANAGEABLE_ROLES, ROLE_DISPLAY_NAMES } from "../../constants/roles";
 import { useAuthStore } from "../../stores/authStore";
 import { PageHeader } from "../../components/common/PageHeader";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { TablePageSkeleton } from "../../components/common/Skeletons";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import { Card, CardContent } from "../../components/ui/card";
@@ -196,7 +196,7 @@ export const UserManagementPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Loading users..." />;
+    return <TablePageSkeleton rows={7} cols={5} showStats />;
   }
 
   // Filter out developer accounts for non-developers

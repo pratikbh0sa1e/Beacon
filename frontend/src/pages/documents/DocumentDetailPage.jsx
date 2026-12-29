@@ -16,7 +16,7 @@ import {
   StickyNote,
 } from "lucide-react";
 import { documentAPI, bookmarkAPI } from "../../services/api";
-import { LoadingSpinner } from "../../components/common/LoadingSpinner";
+import { DocumentDetailSkeleton } from "../../components/common/Skeletons";
 import { Button } from "../../components/ui/button";
 import {
   Card,
@@ -153,7 +153,7 @@ export const DocumentDetailPage = () => {
   };
 
   if (loading) {
-    return <LoadingSpinner text="Loading document..." />;
+    return <DocumentDetailSkeleton />;
   }
 
   if (!docData) {
