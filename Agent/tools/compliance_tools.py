@@ -56,9 +56,12 @@ class ComplianceChecker:
             # Build compliance check prompt
             prompt = self._build_compliance_prompt(document, checklist, strict_mode)
             
-            # Get LLM response
+            # Get deterministic LLM response (temperature=0.0 for compliance verification)
             logger.info(f"Checking compliance for document {document['id']} against {len(checklist)} criteria")
-            response = self.model.generate_content(prompt)
+            response = self.model.generate_content(
+                prompt,
+                generation_config={"temperature": 0.0},
+            )
             
             # Parse response
             compliance_result = self._parse_compliance_response(
@@ -234,6 +237,40 @@ Provide ONLY the JSON output, no additional text.
             
             # Parse JSON
             parsed = json.loads(json_text)
+            compliance_items = parsed.get('compliance_results', [])
+            if not isinstance(compliance_items, list):
+                compliance_items = []
+
+            # Deterministically verify quoted evidence against source text (anti-hallucination check)
+            source_text_norm = " ".join((document.get('text') or document.get('extracted_text') or "").lower().split())
+            for item in compliance_items:
+                if not isinstance(item, dict):
+                    continue
+                ev = item.get("evidence") or ""
+                if isinstance(ev, str) and len(ev.strip()) >= 15 and source_text_norm:
+                    ev_norm = " ".join(ev.lower().split())
+                    item["evidence_verified"] = ev_norm in source_text_norm
+                else:
+                    item["evidence_verified"] = None
+
+            # Deterministically recompute compliance math in Python instead of trusting LLM arithmetic
+            overall = parsed.get('overall_compliance', {})
+            if not isinstance(overall, dict):
+                overall = {}
+            if compliance_items:
+                total = len(compliance_items)
+                met = sum(
+                    1 for item in compliance_items
+                    if isinstance(item, dict) and str(item.get("status", "")).lower() in ("compliant", "met", "pass", "yes")
+                )
+                pct = round((met / total) * 100, 1) if total > 0 else 0.0
+                overall = {
+                    **overall,
+                    "criteria_met": met,
+                    "total_criteria": total,
+                    "compliance_percentage": pct,
+                    "status": "compliant" if pct == 100.0 else ("partial" if pct > 0 else "non_compliant"),
+                }
             
             # Build structured result
             result = {
@@ -243,8 +280,8 @@ Provide ONLY the JSON output, no additional text.
                     "title": document['title'],
                     "filename": document.get('filename', '')
                 },
-                "compliance_results": parsed.get('compliance_results', []),
-                "overall_compliance": parsed.get('overall_compliance', {}),
+                "compliance_results": compliance_items,
+                "overall_compliance": overall,
                 "recommendations": parsed.get('recommendations', []),
                 "checklist": checklist,
                 "timestamp": datetime.utcnow().isoformat()

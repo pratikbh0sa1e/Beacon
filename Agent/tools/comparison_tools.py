@@ -67,9 +67,12 @@ class PolicyComparisonTool:
             # Build comparison prompt
             prompt = self._build_comparison_prompt(documents, comparison_aspects)
             
-            # Get LLM response
+            # Get deterministic LLM response (temperature=0.0 for policy comparison)
             logger.info(f"Comparing {len(documents)} documents using LLM")
-            response = self.model.generate_content(prompt)
+            response = self.model.generate_content(
+                prompt,
+                generation_config={"temperature": 0.0},
+            )
             
             # Parse response
             comparison_result = self._parse_comparison_response(

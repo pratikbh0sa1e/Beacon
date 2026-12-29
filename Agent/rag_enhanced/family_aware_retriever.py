@@ -49,19 +49,35 @@ class FamilyAwareRetriever:
             close_db = True
             
         try:
-            # Generate query embedding
-            query_embedding = self.embedder.embed_text(query)
-            if isinstance(query_embedding, list):
-                query_embedding = np.array(query_embedding)
-            
-            # Step 1: Get initial results from pgvector
-            initial_results = self.pgvector_store.search(
-                query_embedding=query_embedding,
-                top_k=top_k * 3,  # Get more results for reranking
-                user_role=user_role,
-                user_institution_id=user_institution_id,
-                db=db
+            # Generate query embedding using asymmetric retrieval_query task type
+            query_embedding = (
+                self.embedder.embed_query(query)
+                if hasattr(self.embedder, "embed_query")
+                else self.embedder.embed_text(query)
             )
+            
+            # Step 1: True corpus-wide hybrid search (pgvector cosine + Postgres FTS via RRF)
+            # Falls back to dense-only search if FTS query fails on legacy/unmigrated DBs.
+            try:
+                initial_results = self.pgvector_store.hybrid_search_rrf(
+                    query_text=query,
+                    query_embedding=query_embedding,
+                    top_k=top_k * 3,
+                    candidate_k=max(40, top_k * 6),
+                    rrf_k=30,
+                    user_role=user_role,
+                    user_institution_id=user_institution_id,
+                    db=db,
+                )
+            except Exception as hybrid_err:
+                logger.warning(f"Hybrid RRF search failed, falling back to dense search: {hybrid_err}")
+                initial_results = self.pgvector_store.search(
+                    query_embedding=query_embedding,
+                    top_k=top_k * 3,
+                    user_role=user_role,
+                    user_institution_id=user_institution_id,
+                    db=db
+                )
             
             if not initial_results:
                 return []
