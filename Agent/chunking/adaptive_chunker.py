@@ -120,7 +120,8 @@ class AdaptiveChunker(BaseChunker):
         if not text or not text.strip():
             return []
 
-        text = text.strip()
+        # Normalize line endings so _detect_sections offsets never drift on CRLF PDFs
+        text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
         text_length = len(text)
 
         # Base config (chunk_size & overlap)
@@ -171,6 +172,23 @@ class AdaptiveChunker(BaseChunker):
                     section_header = header
                     break
 
+            # Build zero-cost deterministic contextual header (Anthropic Contextual Retrieval style)
+            context_parts = []
+            if metadata:
+                if metadata.get("title"):
+                    context_parts.append(str(metadata["title"]).strip())
+                if metadata.get("department") or metadata.get("ministry"):
+                    context_parts.append(str(metadata.get("department") or metadata.get("ministry")).strip())
+                if metadata.get("date_published"):
+                    context_parts.append(str(metadata["date_published"]).strip())
+            if section_header:
+                context_parts.append(section_header)
+            contextualized_text = (
+                f"[{' | '.join(context_parts)}]\n{chunk_text}"
+                if context_parts
+                else chunk_text
+            )
+
             # Build metadata for this chunk
             chunk_metadata = metadata.copy() if metadata else {}
             chunk_metadata.update(
@@ -178,8 +196,8 @@ class AdaptiveChunker(BaseChunker):
                     "chunk_index": chunk_index,
                     "chunk_size": len(chunk_text),
                     "total_doc_size": text_length,
-                    # This field is redundant with "text" but kept for your BM25 usage
-                    "chunk_text": chunk_text,
+                    # This field is redundant with "text" but kept for legacy BM25 usage
+                    "chunk_text": contextualized_text,
                     "section_header": section_header,
                     "has_section": section_header is not None,
                     "start_char": start,
@@ -189,7 +207,7 @@ class AdaptiveChunker(BaseChunker):
 
             chunks.append(
                 {
-                    "text": chunk_text,
+                    "text": contextualized_text,
                     "metadata": chunk_metadata,
                 }
             )

@@ -343,7 +343,10 @@ class ConflictDetector:
             prompt = self._build_conflict_analysis_prompt(document, similar_docs)
             
             logger.info(f"Analyzing conflicts with LLM for {len(similar_docs)} similar documents")
-            response = self.model.generate_content(prompt)
+            response = self.model.generate_content(
+                prompt,
+                generation_config={"temperature": 0.0},
+            )
             
             # Parse response
             conflicts = self._parse_conflict_response(response.text, similar_docs)
