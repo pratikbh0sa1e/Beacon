@@ -22,7 +22,7 @@ class PolicyComparisonTool:
         """
         genai.configure(api_key=google_api_key)
         self.model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
-        logger.info("PolicyComparisonTool initialized with Gemini 2.5 Flash")
+        logger.info("PolicyComparisonTool initialized with Gemini 3.5 Flash Lite")
     
     def compare_policies(
         self, 

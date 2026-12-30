@@ -5,7 +5,7 @@ Combines:
    - "In Regulation 4(2), for the words 'thirty days', substitute 'sixty days'."
    - "In clause 5(1), after 'research', insert 'and innovation'."
    - "Rule 3(a) is hereby omitted / repealed / deleted."
-2. Optional Gemini 2.5 Flash (temperature=0.0) JSON extraction with strict Pydantic validation.
+2. Optional Gemini 3.5 Flash Lite (temperature=0.0) JSON extraction with strict Pydantic validation.
 3. Deterministic quote verification checking `old_text` against the matched parent clause.
 """
 import json
@@ -184,7 +184,7 @@ def extract_amendment_regex(text: str) -> AmendmentExtraction:
 
 
 def extract_amendment_with_llm(text: str, use_llm_fallback: bool = True) -> AmendmentExtraction:
-    """Run regex fast-path first, then enrich with Gemini 2.5 Flash (temperature=0.0) if needed."""
+    """Run regex fast-path first, then enrich with Gemini 3.5 Flash Lite (temperature=0.0) if needed."""
     result = extract_amendment_regex(text)
     if result.deltas or not use_llm_fallback:
         return result

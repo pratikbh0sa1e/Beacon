@@ -32,7 +32,7 @@ class ConflictDetector:
         self.lazy_embedder = LazyEmbedder()
         self.pgvector_store = PGVectorStore()
         self.embedder = BGEEmbedder()
-        logger.info("ConflictDetector initialized with Gemini 2.5 Flash")
+        logger.info("ConflictDetector initialized with Gemini 3.5 Flash Lite")
     
     def detect_conflicts(
         self,

@@ -258,7 +258,7 @@ class CloudOCRService:
         image_path: str,
         language: str = "en"
     ) -> Optional[Dict[str, Any]]:
-        """Fallback multimodal OCR using Gemini 2.5 Flash (works with AI Studio keys)."""
+        """Fallback multimodal OCR using Gemini 3.5 Flash Lite (works with AI Studio keys)."""
         api_key = os.getenv("GOOGLE_API_KEY")
         if not api_key:
             return None

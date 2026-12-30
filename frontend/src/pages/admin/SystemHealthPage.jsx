@@ -284,7 +284,7 @@ export const SystemHealthPage = () => {
                   <div>
                     <h3 className="font-semibold">AI Service</h3>
                     <p className="text-xs text-muted-foreground">
-                      Gemini 2.5 Flash
+                      Gemini 3.5 Flash Lite
                     </p>
                   </div>
                 </div>
