@@ -265,12 +265,16 @@ class FamilyAwareRetriever:
             if not family:
                 return {"error": "Family not found"}
             
-            # Get all documents in family ordered by version
+            # Get all documents in family ordered numerically by (major_version, minor_version, uploaded_at)
             documents = db.query(Document, DocumentMetadata).outerjoin(
                 DocumentMetadata, Document.id == DocumentMetadata.document_id
             ).filter(
                 Document.document_family_id == family_id
-            ).order_by(Document.version_number).all()
+            ).order_by(
+                Document.major_version.asc(),
+                Document.minor_version.asc(),
+                Document.uploaded_at.asc(),
+            ).all()
             
             evolution = {
                 "family_id": family_id,
@@ -290,7 +294,7 @@ class FamilyAwareRetriever:
                     "filename": doc.filename,
                     "title": metadata.title if metadata else doc.filename,
                     "uploaded_at": doc.uploaded_at,
-                    "source_url": doc.scraped_from_url,
+                    "source_url": doc.source_url,
                     "last_modified_at_source": doc.last_modified_at_source,
                     "approval_status": doc.approval_status,
                     "content_hash": doc.content_hash,

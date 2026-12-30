@@ -26,6 +26,7 @@ from backend.routers import (
 from backend.routers import web_scraping_router_temp as web_scraping_router
 from backend.routers import document_analysis_router
 from backend.routers import scraping_logs
+from backend.routers import amendment_router
 from backend.routers.enhanced_web_scraping_router import router as enhanced_scraping_router
 from backend.init_developer import initialize_developer_account
 from Agent.data_ingestion.scheduler import start_scheduler
@@ -139,6 +140,7 @@ app.include_router(web_scraping_router.router, tags=["web-scraping"])  # Web scr
 app.include_router(enhanced_scraping_router, tags=["enhanced-web-scraping"])  # Enhanced web scraping with families
 app.include_router(document_analysis_router.router, tags=["document-analysis"])  # Document analysis with AI
 app.include_router(scraping_logs.router, tags=["scraping-logs"])  # Scraping logs
+app.include_router(amendment_router.router)  # Bitemporal amendments, lineage, diffs & 4-tier dedup
 # app.include_router(ocr_router.router, prefix="/ocr", tags=["ocr"])  # Temporarily disabled - uses EasyOCR
 
 @app.get("/")

@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, Column, Integer, String, Text, DateTime, Date, ForeignKey, ARRAY, Boolean, JSON, Index, Float
+from sqlalchemy import create_engine, Column, Integer, BigInteger, SmallInteger, String, Text, DateTime, Date, ForeignKey, ARRAY, Boolean, JSON, Index, Float
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from sqlalchemy.dialects.postgresql import JSONB
@@ -150,12 +150,23 @@ class Document(Base):
     
     # Document versioning and family grouping
     document_family_id = Column(Integer, ForeignKey("document_families.id"), nullable=True, index=True)  # Existing column
-    family_id = Column(Integer, ForeignKey("document_families.id"), nullable=True, index=True)  # New column
+    family_id = Column(Integer, ForeignKey("document_families.id"), nullable=True, index=True)  # Legacy alias
     version_number = Column(String(20), nullable=True, default="1.0")
+    major_version = Column(Integer, nullable=True, default=1)
+    minor_version = Column(Integer, nullable=True, default=0)
+    version_date = Column(Date, nullable=True)  # Legacy backfill date field (now persisted properly)
+    issued_date = Column(Date, nullable=True)
+    effective_from = Column(Date, nullable=True, index=True)
+    effective_to = Column(Date, nullable=True)
+    circular_number = Column(String(120), nullable=True, index=True)
+    doc_nature = Column(String(40), nullable=True, default="PRINCIPAL", index=True)
+    # PRINCIPAL | FULL_REVISION | AMENDMENT | CORRIGENDUM | CLARIFICATION | REPEAL_ORDER | EXTENSION
     is_latest_version = Column(Boolean, nullable=False, default=True, index=True)
     superseded_by_id = Column(Integer, ForeignKey("documents.id"), nullable=True)
     supersedes_id = Column(Integer, ForeignKey("documents.id"), nullable=True)
-    content_hash = Column(String(64), nullable=True, index=True)  # SHA256 for deduplication
+    binary_sha256 = Column(String(64), nullable=True, index=True)  # Tier 0 raw PDF/file SHA-256
+    content_hash = Column(String(64), nullable=True, index=True)  # Tier 1 normalized text SHA-256
+    simhash = Column(BigInteger, nullable=True)  # Tier 2 64-bit SimHash fingerprint
     source_url = Column(String(1000), nullable=True, index=True)  # Original URL if scraped
     last_modified_at_source = Column(DateTime, nullable=True)  # Last modified date at source
     
@@ -900,4 +911,85 @@ class SourceHealthMetrics(Base):
     __table_args__ = (
         Index('idx_health_metrics_source', 'source_id'),
         Index('idx_health_metrics_failures', 'consecutive_failures'),
+    )
+
+
+class DocumentRelation(Base):
+    """Typed directed normative edges between documents (AMENDS, SUPERSEDES, REPEALS, CLARIFIES, etc.)."""
+    __tablename__ = "document_relations"
+
+    id = Column(Integer, primary_key=True, index=True)
+    source_doc_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_doc_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    relation_type = Column(String(40), nullable=False, index=True)
+    # AMENDS | SUPERSEDES | REPEALS | CLARIFIES | EXTENDS | CORRIGENDUM | CITES
+    effective_from = Column(Date, nullable=True)
+    effective_to = Column(Date, nullable=True)
+    confidence = Column(Float, nullable=True)
+    status = Column(String(30), nullable=False, default="auto_pending", index=True)
+    # auto_pending | verified | rejected
+    notes = Column(Text, nullable=True)
+    verified_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint('source_doc_id', 'target_doc_id', 'relation_type', name='uq_doc_relation_edge'),
+        Index('idx_doc_rel_target_status', 'target_doc_id', 'status'),
+    )
+
+
+class DocumentClause(Base):
+    """Bitemporal FRBRoo component-level clauses mirroring Akoma Ntoso eId structure."""
+    __tablename__ = "document_clauses"
+
+    id = Column(Integer, primary_key=True, index=True)
+    document_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    family_id = Column(Integer, ForeignKey("document_families.id", ondelete="SET NULL"), nullable=True, index=True)
+    clause_key = Column(String(120), nullable=False, index=True)  # e.g. 'reg-4.2.a'
+    parent_clause_key = Column(String(120), nullable=True)
+    clause_order = Column(Integer, nullable=False, default=0)
+    heading = Column(String(500), nullable=True)
+    content = Column(Text, nullable=False)
+    valid_from = Column(Date, nullable=True, index=True)
+    valid_to = Column(Date, nullable=True)
+    tx_from = Column(DateTime, default=datetime.utcnow, nullable=False)
+    tx_to = Column(DateTime, nullable=True)
+    status = Column(String(30), nullable=False, default="active", index=True)
+    # active | amended | repealed
+    amended_by_doc_id = Column(Integer, ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
+
+    __table_args__ = (
+        Index('idx_doc_clause_family_key', 'family_id', 'clause_key'),
+        Index('idx_doc_clause_validity', 'family_id', 'valid_from', 'valid_to'),
+    )
+
+
+class ClauseAmendment(Base):
+    """Structured clause-level delta record extracted from Indian Gazette / policy amendment notices."""
+    __tablename__ = "clause_amendments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    relation_id = Column(Integer, ForeignKey("document_relations.id", ondelete="CASCADE"), nullable=False, index=True)
+    target_clause_id = Column(Integer, ForeignKey("document_clauses.id", ondelete="SET NULL"), nullable=True, index=True)
+    target_clause_ref = Column(String(200), nullable=True)
+    action_type = Column(String(30), nullable=False)
+    # INSERT | SUBSTITUTE | DELETE | REPEAL | PROVISO_ADD
+    old_text = Column(Text, nullable=True)
+    new_text = Column(Text, nullable=True)
+    impact_summary = Column(Text, nullable=True)
+    old_text_verified = Column(Boolean, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class DocumentLSHBucket(Base):
+    """4x16-bit SimHash LSH bucket table for O(1) near-duplicate document candidate lookup."""
+    __tablename__ = "document_lsh_buckets"
+
+    band_id = Column(SmallInteger, primary_key=True)
+    bucket_hash = Column(Integer, primary_key=True)
+    document_id = Column(Integer, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True)
+
+    __table_args__ = (
+        Index('idx_lsh_lookup', 'band_id', 'bucket_hash'),
     )

@@ -9,17 +9,33 @@ import re
 from datetime import date
 
 def extract_year_from_text(text: str) -> int:
-    """Extract year (2000-2099) from text"""
+    """Extract the most recent plausible policy year (1950-2099) from text."""
     if not text:
         return None
-    
-    # Find all 4-digit years
-    years = re.findall(r'\b(20\d{2})\b', text)
-    
-    if years:
-        # Return the first year found
-        return int(years[0])
-    
+    years = [int(y) for y in re.findall(r'\b((?:19|20)\d{2})\b', text)]
+    valid = [y for y in years if 1950 <= y <= 2099]
+    if valid:
+        # Prefer the latest year (e.g., "Under Act of 2005, circular 2025" -> 2025)
+        return max(valid)
+    return None
+
+
+def extract_full_date_from_text(text: str) -> date:
+    """Extract a concrete DD/MM/YYYY or YYYY-MM-DD date if present."""
+    if not text:
+        return None
+    m_ymd = re.search(r'\b((?:19|20)\d{2})[/-](\d{1,2})[/-](\d{1,2})\b', text)
+    if m_ymd:
+        try:
+            return date(int(m_ymd.group(1)), int(m_ymd.group(2)), int(m_ymd.group(3)))
+        except ValueError:
+            pass
+    m_dmy = re.search(r'\b(\d{1,2})[/-](\d{1,2})[/-]((?:19|20)\d{2})\b', text)
+    if m_dmy:
+        try:
+            return date(int(m_dmy.group(3)), int(m_dmy.group(2)), int(m_dmy.group(1)))
+        except ValueError:
+            pass
     return None
 
 
