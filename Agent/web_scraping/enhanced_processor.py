@@ -334,7 +334,7 @@ class EnhancedWebScrapingProcessor:
                 filename=doc_info["title"][:255],
                 file_type=doc_info["file_type"],
                 extracted_text=content,
-                scraped_from_url=doc_url,
+                source_url=doc_url,
                 last_modified_at_source=last_modified_at_source,
                 visibility_level="public",
                 approval_status="approved",  # Auto-approve scraped docs

@@ -150,7 +150,6 @@ class Document(Base):
     
     # Document versioning and family grouping
     document_family_id = Column(Integer, ForeignKey("document_families.id"), nullable=True, index=True)  # Existing column
-    family_id = Column(Integer, ForeignKey("document_families.id"), nullable=True, index=True)  # Legacy alias
     version_number = Column(String(20), nullable=True, default="1.0")
     major_version = Column(Integer, nullable=True, default=1)
     minor_version = Column(Integer, nullable=True, default=0)
@@ -235,11 +234,9 @@ class Document(Base):
         Index('idx_doc_uploaded_at', 'uploaded_at'),
         Index('idx_doc_institution', 'institution_id'),
         Index('idx_doc_requires_moe', 'requires_moe_approval'),
-        Index('idx_documents_family_id', 'family_id'),
         Index('idx_documents_is_latest', 'is_latest_version'),
         Index('idx_documents_content_hash', 'content_hash'),
         Index('idx_documents_source_url', 'source_url'),
-        Index('idx_documents_family_latest', 'family_id', 'is_latest_version'),
     )
 
 

@@ -108,7 +108,7 @@ class DocumentFamilyMigrator:
                     doc.is_latest_version = True
                 
                 # Extract source URL from filename or metadata if it looks like a URL
-                if not doc.scraped_from_url:
+                if not doc.source_url:
                     # Check if filename contains URL-like patterns
                     if any(pattern in doc.filename.lower() for pattern in ['http', 'www.', '.gov', '.edu']):
                         # This might be a scraped document, but we can't recover the URL

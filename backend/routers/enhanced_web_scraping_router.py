@@ -454,7 +454,7 @@ async def check_document_updates(
         # This would need the actual content to check
         # For now, just check if document exists
         existing_doc = db.query(Document).filter(
-            Document.scraped_from_url == source_url
+            Document.source_url == source_url
         ).first()
         
         if existing_doc:
