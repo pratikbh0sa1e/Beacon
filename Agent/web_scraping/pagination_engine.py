@@ -25,140 +25,239 @@ class PaginationEngine:
         """
         self.scraper = scraper
     
+    _DOC_EXTENSIONS = ('.pdf', '.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls')
+
+    def _is_valid_pagination_url(self, candidate_url: str, base_url: str, raw_href: str = "") -> bool:
+        """Ensure candidate pagination URL is http(s), same-origin, non-junk, and not a document."""
+        if raw_href:
+            lower_raw = raw_href.strip().lower()
+            if not lower_raw or lower_raw.startswith(('#', 'javascript:', 'mailto:', 'tel:')):
+                return False
+
+        parsed = urlparse(candidate_url)
+        base_parsed = urlparse(base_url)
+
+        if parsed.scheme not in ('http', 'https'):
+            return False
+        if parsed.netloc.lower() != base_parsed.netloc.lower():
+            return False
+        if parsed.path.lower().endswith(self._DOC_EXTENSIONS):
+            return False
+        return True
+
+    def _is_disabled_link(self, tag) -> bool:
+        """Return True if a link/parent looks disabled."""
+        classes = ' '.join(tag.get('class', [])).lower()
+        aria_disabled = (tag.get('aria-disabled') or '').lower()
+        if 'disabled' in classes or aria_disabled == 'true' or tag.has_attr('disabled'):
+            return True
+        parent = tag.parent
+        if parent and hasattr(parent, 'get'):
+            p_classes = ' '.join(parent.get('class', [])).lower()
+            if 'disabled' in p_classes:
+                return True
+        return False
+
     def detect_pagination(self, soup: BeautifulSoup, base_url: str) -> Optional[Dict[str, Any]]:
         """
-        Detect pagination pattern on a page
-        
-        Args:
-            soup: BeautifulSoup object of the page
-            base_url: Base URL of the page
-        
-        Returns:
-            Dict with pagination info or None if no pagination detected
-            {
-                'pattern': 'query_param' | 'path_segment' | 'next_button',
-                'param_name': str (for query_param pattern),
-                'next_url': str (if next page found),
-                'total_pages': int (if detectable)
-            }
+        Detect pagination pattern on a page using a reliability hierarchy:
+        1. Explicit HTML rel="next" (<link> or <a>)
+        2. Query parameter pagination (?page=2, ?p=2, ?paged=2, etc.)
+        3. Explicit path segment pagination (/page/2/, /p/2/, /pg/2/)
+        4. Semantic next button/link (aria-label/class/text)
         """
-        # Try to detect different pagination patterns
-        
-        # Pattern 1: Query parameter pagination (?page=2, ?p=2, etc.)
+        # Priority 1: Explicit rel="next" (<link> in <head> or <a> in <body>)
+        rel_next = self._detect_rel_next(soup, base_url)
+        if rel_next:
+            logger.info(f"Detected rel=next pagination: {rel_next}")
+            return rel_next
+
+        # Priority 2: Query parameter pagination (?page=2, ?p=2, etc.)
         query_pattern = self._detect_query_param_pagination(soup, base_url)
         if query_pattern:
             logger.info(f"Detected query parameter pagination: {query_pattern}")
             return query_pattern
-        
-        # Pattern 2: Path segment pagination (/page/2/, /2/, etc.)
+
+        # Priority 3: Explicit path segment pagination (/page/2/, /p/2/, /pg/2/)
         path_pattern = self._detect_path_pagination(soup, base_url)
         if path_pattern:
             logger.info(f"Detected path segment pagination: {path_pattern}")
             return path_pattern
-        
-        # Pattern 3: Next button/link
+
+        # Priority 4: Next button/link
         next_button = self._detect_next_button(soup, base_url)
         if next_button:
             logger.info(f"Detected next button pagination: {next_button}")
             return next_button
-        
+
         logger.debug(f"No pagination detected on {base_url}")
         return None
-    
-    def _detect_query_param_pagination(self, soup: BeautifulSoup, base_url: str) -> Optional[Dict[str, Any]]:
-        """Detect query parameter based pagination (?page=2)"""
-        # Common pagination parameter names
-        param_names = ['page', 'p', 'pg', 'pagenum', 'pagenumber']
-        
-        for link in soup.find_all('a', href=True):
-            href = link['href']
-            absolute_url = urljoin(base_url, href)
-            parsed = urlparse(absolute_url)
-            query_params = parse_qs(parsed.query)
-            
-            # Check if any pagination parameter exists
-            for param_name in param_names:
-                if param_name in query_params:
-                    try:
-                        page_num = int(query_params[param_name][0])
-                        if page_num > 1:  # Found a page number > 1
-                            # Try to find total pages
-                            total_pages = self._extract_total_pages(soup)
-                            
-                            return {
-                                'pattern': 'query_param',
-                                'param_name': param_name,
-                                'next_url': absolute_url if page_num == 2 else None,
-                                'total_pages': total_pages,
-                                'base_url': base_url
-                            }
-                    except (ValueError, IndexError):
-                        continue
-        
+
+    def _detect_rel_next(self, soup: BeautifulSoup, base_url: str) -> Optional[Dict[str, Any]]:
+        """Detect explicit HTML5 rel='next' pagination link."""
+        for tag in soup.find_all(['link', 'a'], href=True):
+            rel = tag.get('rel') or []
+            if isinstance(rel, str):
+                rel = rel.split()
+            if 'next' not in [r.lower() for r in rel]:
+                continue
+            if self._is_disabled_link(tag):
+                continue
+            raw_href = tag['href']
+            next_url = urljoin(base_url, raw_href)
+            if not self._is_valid_pagination_url(next_url, base_url, raw_href):
+                continue
+            return {
+                'pattern': 'next_button',
+                'next_url': next_url,
+                'total_pages': self._extract_total_pages(soup),
+                'base_url': base_url,
+                'has_explicit_next': True,
+            }
         return None
-    
+
+    def _detect_query_param_pagination(self, soup: BeautifulSoup, base_url: str) -> Optional[Dict[str, Any]]:
+        """Detect query parameter based pagination (?page=2, ?paged=2, etc.) on same origin/path."""
+        param_names = ['page', 'paged', 'p', 'pg', 'pagenum', 'pagenumber']
+        base_parsed = urlparse(base_url)
+
+        # Determine current page number from base_url if present
+        base_qs = parse_qs(base_parsed.query)
+        candidates = []
+
+        for link in soup.find_all('a', href=True):
+            if self._is_disabled_link(link):
+                continue
+            raw_href = link['href']
+            absolute_url = urljoin(base_url, raw_href)
+            if not self._is_valid_pagination_url(absolute_url, base_url, raw_href):
+                continue
+
+            parsed = urlparse(absolute_url)
+            # Must point to the same listing path (avoids matching unrelated links)
+            if parsed.path.rstrip('/') != base_parsed.path.rstrip('/'):
+                continue
+
+            query_params = parse_qs(parsed.query)
+            for param_name in param_names:
+                if param_name not in query_params:
+                    continue
+                try:
+                    page_num = int(query_params[param_name][0])
+                except (ValueError, IndexError):
+                    continue
+                current_page = 1
+                if param_name in base_qs:
+                    try:
+                        current_page = int(base_qs[param_name][0])
+                    except (ValueError, IndexError):
+                        current_page = 1
+                # Guard against absurd ID-like numbers unless sequentially next
+                if page_num > current_page and page_num <= max(current_page + 20, 50):
+                    candidates.append((page_num, param_name, absolute_url))
+
+        if not candidates:
+            return None
+
+        # Prefer the smallest page_num strictly greater than current page
+        candidates.sort(key=lambda item: item[0])
+        next_page_num, param_name, next_url = candidates[0]
+        return {
+            'pattern': 'query_param',
+            'param_name': param_name,
+            'next_url': next_url,
+            'next_page_num': next_page_num,
+            'total_pages': self._extract_total_pages(soup),
+            'base_url': base_url,
+            'has_explicit_next': True,
+        }
+
     def _detect_path_pagination(self, soup: BeautifulSoup, base_url: str) -> Optional[Dict[str, Any]]:
-        """Detect path segment based pagination (/page/2/)"""
-        # Common path patterns
+        """Detect explicit path segment pagination (/page/2/, /p/2/, /pg/2/) — avoids bare /2025/ false positives."""
         path_patterns = [
             r'/page/(\d+)/?$',
+            r'/pg/(\d+)/?$',
             r'/p/(\d+)/?$',
-            r'/(\d+)/?$'
         ]
-        
+        base_parsed = urlparse(base_url)
+
+        # Determine current page number from base_url if present
+        current_page = 1
+        for pattern in path_patterns:
+            m = re.search(pattern, base_parsed.path)
+            if m:
+                current_page = int(m.group(1))
+                break
+
+        candidates = []
         for link in soup.find_all('a', href=True):
-            href = link['href']
-            absolute_url = urljoin(base_url, href)
+            if self._is_disabled_link(link):
+                continue
+            raw_href = link['href']
+            absolute_url = urljoin(base_url, raw_href)
+            if not self._is_valid_pagination_url(absolute_url, base_url, raw_href):
+                continue
+
             parsed = urlparse(absolute_url)
-            
             for pattern in path_patterns:
                 match = re.search(pattern, parsed.path)
                 if match:
                     page_num = int(match.group(1))
-                    if page_num > 1:
-                        total_pages = self._extract_total_pages(soup)
-                        
-                        return {
-                            'pattern': 'path_segment',
-                            'path_pattern': pattern,
-                            'next_url': absolute_url if page_num == 2 else None,
-                            'total_pages': total_pages,
-                            'base_url': base_url
-                        }
-        
-        return None
-    
+                    if page_num > current_page and page_num <= max(current_page + 20, 50):
+                        candidates.append((page_num, pattern, absolute_url))
+
+        if not candidates:
+            return None
+
+        candidates.sort(key=lambda item: item[0])
+        next_page_num, pattern, next_url = candidates[0]
+        return {
+            'pattern': 'path_segment',
+            'path_pattern': pattern,
+            'next_url': next_url,
+            'next_page_num': next_page_num,
+            'total_pages': self._extract_total_pages(soup),
+            'base_url': base_url,
+            'has_explicit_next': True,
+        }
+
     def _detect_next_button(self, soup: BeautifulSoup, base_url: str) -> Optional[Dict[str, Any]]:
-        """Detect next button/link"""
-        # Common next button text/attributes
-        next_indicators = [
-            'next', 'next page', 'next »', '»', '›', '→',
-            'अगला', 'आगे'  # Hindi
-        ]
-        
+        """Detect semantic next button/link with strict matching and same-origin validation."""
+        exact_text_indicators = {'next', 'next page', 'next »', '»', '›', '→', 'अगला', 'आगे'}
+        word_pattern = re.compile(r'\b(next|next[-_\s]?page)\b', re.IGNORECASE)
+
         for link in soup.find_all('a', href=True):
-            link_text = link.get_text(strip=True).lower()
+            if self._is_disabled_link(link):
+                continue
+            raw_href = link['href']
+            next_url = urljoin(base_url, raw_href)
+            if not self._is_valid_pagination_url(next_url, base_url, raw_href):
+                continue
+
+            link_text = link.get_text(" ", strip=True).lower()
+            link_aria = (link.get('aria-label') or '').lower()
+            link_title = (link.get('title') or '').lower()
             link_class = ' '.join(link.get('class', [])).lower()
-            link_id = link.get('id', '').lower()
-            link_title = link.get('title', '').lower()
-            
-            # Check if link indicates "next"
-            for indicator in next_indicators:
-                if (indicator in link_text or 
-                    indicator in link_class or 
-                    indicator in link_id or
-                    indicator in link_title):
-                    
-                    next_url = urljoin(base_url, link['href'])
-                    total_pages = self._extract_total_pages(soup)
-                    
-                    return {
-                        'pattern': 'next_button',
-                        'next_url': next_url,
-                        'total_pages': total_pages,
-                        'base_url': base_url
-                    }
-        
+            link_id = (link.get('id') or '').lower()
+
+            matched = (
+                link_text in exact_text_indicators
+                or bool(word_pattern.search(link_text))
+                or bool(word_pattern.search(link_aria))
+                or bool(word_pattern.search(link_title))
+                or bool(word_pattern.search(link_class))
+                or bool(word_pattern.search(link_id))
+            )
+
+            if matched:
+                return {
+                    'pattern': 'next_button',
+                    'next_url': next_url,
+                    'total_pages': self._extract_total_pages(soup),
+                    'base_url': base_url,
+                    'has_explicit_next': True,
+                }
+
         return None
     
     def _extract_total_pages(self, soup: BeautifulSoup) -> Optional[int]:
@@ -220,15 +319,22 @@ class PaginationEngine:
         elif pattern == 'path_segment':
             path_pattern = pattern_info.get('path_pattern', r'/page/(\d+)/?$')
             parsed = urlparse(base_url)
-            
-            # Replace page number in path
-            if '/page/' in path_pattern:
-                new_path = re.sub(r'/page/\d+/?$', f'/page/{page_num}/', parsed.path)
+
+            if '/pg/' in path_pattern:
+                token = 'pg'
             elif '/p/' in path_pattern:
-                new_path = re.sub(r'/p/\d+/?$', f'/p/{page_num}/', parsed.path)
+                token = 'p'
             else:
-                new_path = re.sub(r'/\d+/?$', f'/{page_num}/', parsed.path)
-            
+                token = 'page'
+
+            regex = rf'/{token}/\d+/?$'
+            if re.search(regex, parsed.path):
+                new_path = re.sub(regex, f'/{token}/{page_num}/', parsed.path)
+            else:
+                # Page 1 URL has no /page/1/ segment yet — append it
+                base_path = parsed.path.rstrip('/')
+                new_path = f'{base_path}/{token}/{page_num}/'
+
             return urlunparse((
                 parsed.scheme,
                 parsed.netloc,
@@ -266,8 +372,10 @@ class PaginationEngine:
         from Agent.web_scraping.content_fingerprint import canonicalize_url
 
         all_documents = []
+        seen_doc_urls = set()
         current_url = base_url
         pages_scraped = 0
+        consecutive_no_new = 0
         visited_urls = set()
         
         # Use config default if not specified
@@ -306,12 +414,30 @@ class PaginationEngine:
                 logger.info(f"No documents found on page {pages_scraped}, terminating pagination early")
                 break
             
+            # Deduplicate documents across pages (e.g. pinned/featured PDFs)
+            new_documents = []
+            for doc in documents:
+                doc_canon = canonicalize_url(doc.get('url', ''))
+                if not doc_canon or doc_canon in seen_doc_urls:
+                    continue
+                seen_doc_urls.add(doc_canon)
+                new_documents.append(doc)
+
+            if not new_documents:
+                consecutive_no_new += 1
+                logger.info(f"No new unique documents on page {pages_scraped} ({consecutive_no_new}/2)")
+                if consecutive_no_new >= 2:
+                    logger.info("Stopping pagination: repeated content / no new documents across 2 consecutive pages")
+                    break
+            else:
+                consecutive_no_new = 0
+
             # Add documents but respect the limit
             remaining_capacity = max_documents - len(all_documents)
-            documents_to_add = documents[:remaining_capacity]
+            documents_to_add = new_documents[:remaining_capacity]
             all_documents.extend(documents_to_add)
             
-            logger.info(f"Found {len(documents)} documents on page {pages_scraped}, added {len(documents_to_add)} (total: {len(all_documents)}/{max_documents})")
+            logger.info(f"Found {len(documents)} documents ({len(new_documents)} new) on page {pages_scraped}, added {len(documents_to_add)} (total: {len(all_documents)}/{max_documents})")
             
             # Check if we've reached the document limit
             if len(all_documents) >= max_documents:
@@ -325,27 +451,25 @@ class PaginationEngine:
                 logger.info(f"No more pagination detected after page {pages_scraped}")
                 break
             
-            # Get next page URL
-            if pagination_info['pattern'] == 'next_button':
-                next_url = pagination_info.get('next_url')
-                if not next_url or canonicalize_url(next_url) in visited_urls:
-                    logger.info(f"No unvisited next page available after page {pages_scraped}")
-                    break
-                current_url = next_url
+            # Prefer explicit next_url (preserves query filters & follows 1 2 3 4 5 ... Next past visible window)
+            explicit_next = pagination_info.get('next_url')
+            if explicit_next and canonicalize_url(explicit_next) not in visited_urls:
+                current_url = explicit_next
+            elif pagination_info['pattern'] == 'next_button':
+                logger.info(f"No unvisited next page available after page {pages_scraped}")
+                break
             else:
-                # Build URL for next page
+                # Fallback: check total_pages before synthesizing URL
+                total_pages = pagination_info.get('total_pages')
+                if total_pages and pages_scraped >= total_pages:
+                    logger.info(f"Reached last page ({total_pages})")
+                    break
                 next_page_num = pages_scraped + 1
                 next_url = self.build_page_url(base_url, next_page_num, pagination_info)
                 if canonicalize_url(next_url) in visited_urls:
                     logger.info(f"Built pagination URL already visited ({next_url}), stopping")
                     break
                 current_url = next_url
-            
-            # Check if we've reached the last page
-            if pagination_info.get('total_pages'):
-                if pages_scraped >= pagination_info['total_pages']:
-                    logger.info(f"Reached last page ({pagination_info['total_pages']})")
-                    break
             
             # Be polite - wait between requests
             if pages_scraped < max_pages:

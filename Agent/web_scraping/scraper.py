@@ -5,12 +5,14 @@ import requests
 from bs4 import BeautifulSoup
 from typing import List, Dict, Any, Optional
 import logging
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, parse_qs
+import os
 import time
 from datetime import datetime
 
 from .keyword_filter import KeywordFilter
 from .retry_utils import retry_with_backoff, RetriableError
+from .content_fingerprint import canonicalize_url
 
 logger = logging.getLogger(__name__)
 
@@ -90,67 +92,134 @@ class WebScraper:
         
         Args:
             url: Page URL to search
-            extensions: File extensions to look for (default: pdf, docx, doc)
+            extensions: File extensions to look for (default: pdf, docx, doc, pptx)
             keywords: Keywords to filter links (e.g., 'policy', 'circular')
         
         Returns:
             List of document links with metadata (only matching documents if keywords provided)
         """
-        if extensions is None:
-            extensions = ['.pdf', '.docx', '.doc', '.pptx']
-        
         try:
             response = self.session.get(url, timeout=30)
             response.raise_for_status()
             soup = BeautifulSoup(response.content, 'html.parser')
-            
-            # Initialize keyword filter
-            keyword_filter = KeywordFilter(keywords)
-            
-            documents = []
-            total_discovered = 0
-            filtered_out = 0
-            
-            # Find all links
-            for link in soup.find_all('a', href=True):
-                href = link['href']
-                absolute_url = urljoin(url, href)
-                
-                # Check if link points to a document
-                if any(absolute_url.lower().endswith(ext) for ext in extensions):
-                    total_discovered += 1
-                    link_text = link.get_text(strip=True)
-                    
-                    # Evaluate document against keyword filter
-                    match_result = self._evaluate_document_match(link_text, keyword_filter)
-                    
-                    if match_result['matches']:
-                        # Document matches filter - include it
-                        documents.append({
-                            "url": absolute_url,
-                            "text": link_text,
-                            "type": self._get_file_extension(absolute_url),
-                            "source_page": url,
-                            "found_at": datetime.utcnow().isoformat(),
-                            "matched_keywords": match_result['matched_keywords']
-                        })
-                        logger.debug(f"Document matched: {link_text[:50]}... (keywords: {match_result['matched_keywords']})")
-                    else:
-                        # Document doesn't match filter - skip it
-                        filtered_out += 1
-                        logger.debug(f"Document filtered out: {link_text[:50]}...")
-            
-            # Log filtering statistics
-            if keyword_filter.is_active():
-                logger.info(f"Found {len(documents)} matching documents out of {total_discovered} discovered on {url} (filtered out: {filtered_out})")
-            else:
-                logger.info(f"Found {len(documents)} documents on {url} (no filtering)")
-            
-            return documents
-        
+            return self.extract_document_links_from_soup(
+                soup=soup,
+                url=url,
+                extensions=extensions,
+                keywords=keywords
+            )
         except Exception as e:
             logger.error(f"Error finding documents on {url}: {str(e)}")
             return []
+
+    def extract_document_links_from_soup(
+        self,
+        soup: BeautifulSoup,
+        url: str,
+        extensions: List[str] = None,
+        keywords: List[str] = None
+    ) -> List[Dict[str, str]]:
+        """
+        Extract document links from an already-parsed BeautifulSoup object.
+        Reusing soup avoids double HTTP fetches during pagination.
+        Handles query-string PDFs (file.pdf?download=1), query param wrappers
+        (download.php?file=doc.pdf), fragments, <iframe>/<embed>/<object>,
+        data-pdf/data-href attributes, and type="application/pdf" links.
+        """
+        if extensions is None:
+            extensions = ['.pdf', '.docx', '.doc', '.pptx', '.xlsx', '.xls']
+        normalized_exts = [ext.lower() for ext in extensions]
+
+        keyword_filter = KeywordFilter(keywords)
+        documents = []
+        seen_urls = set()
+        total_discovered = 0
+        filtered_out = 0
+
+        # Collect candidate (raw_href, label, mime_hint, download_hint) tuples
+        candidates = []
+
+        for link in soup.find_all('a', href=True):
+            href = (link.get('href') or '').strip()
+            if not href:
+                continue
+            label = (
+                link.get_text(" ", strip=True)
+                or link.get('title', '').strip()
+                or link.get('aria-label', '').strip()
+            )
+            mime_hint = (link.get('type') or '').lower()
+            download_hint = (link.get('download') or '') if isinstance(link.get('download'), str) else ''
+            candidates.append((href, label, mime_hint, download_hint))
+
+        for tag in soup.find_all(['iframe', 'embed'], src=True):
+            src = (tag.get('src') or '').strip()
+            if src:
+                label = (tag.get('title') or '').strip()
+                mime_hint = (tag.get('type') or '').lower()
+                candidates.append((src, label, mime_hint, ''))
+
+        for tag in soup.find_all('object', data=True):
+            data_url = (tag.get('data') or '').strip()
+            if data_url:
+                label = (tag.get('title') or '').strip()
+                mime_hint = (tag.get('type') or '').lower()
+                candidates.append((data_url, label, mime_hint, ''))
+
+        for attr in ('data-pdf', 'data-document-url'):
+            for tag in soup.find_all(attrs={attr: True}):
+                raw = (tag.get(attr) or '').strip()
+                if raw:
+                    label = (
+                        tag.get_text(" ", strip=True)
+                        or tag.get('title', '').strip()
+                    )
+                    candidates.append((raw, label, 'application/pdf' if attr == 'data-pdf' else '', ''))
+
+        for href, link_text, mime_hint, download_hint in candidates:
+            lower_href = href.lower()
+            if lower_href.startswith(('#', 'javascript:', 'mailto:', 'tel:', 'data:')):
+                continue
+
+            absolute_url = urljoin(url, href)
+            parsed = urlparse(absolute_url)
+            if parsed.scheme not in ('http', 'https'):
+                continue
+
+            if not self._is_document_url(absolute_url, normalized_exts, mime_hint, download_hint):
+                continue
+
+            canon_url = canonicalize_url(absolute_url)
+            if canon_url in seen_urls:
+                continue
+            seen_urls.add(canon_url)
+
+            total_discovered += 1
+
+            if not link_text:
+                link_text = os.path.basename(parsed.path) or parsed.netloc
+
+            match_result = self._evaluate_document_match(link_text, keyword_filter)
+            if match_result['matches']:
+                documents.append({
+                    "url": absolute_url,
+                    "text": link_text,
+                    "type": self._get_file_extension(absolute_url, mime_hint, download_hint),
+                    "source_page": url,
+                    "found_at": datetime.utcnow().isoformat(),
+                    "matched_keywords": match_result['matched_keywords']
+                })
+                logger.debug(f"Document matched: {link_text[:50]}... (keywords: {match_result['matched_keywords']})")
+            else:
+                filtered_out += 1
+                logger.debug(f"Document filtered out: {link_text[:50]}...")
+
+        if keyword_filter.is_active():
+            logger.info(f"Found {len(documents)} matching documents out of {total_discovered} discovered on {url} (filtered out: {filtered_out})")
+        else:
+            logger.info(f"Found {len(documents)} documents on {url} (no filtering)")
+
+        return documents
     
     def scrape_documents_section(self, url: str,
                                 section_selector: Optional[str] = None) -> List[Dict[str, str]]:
@@ -252,26 +321,70 @@ class WebScraper:
         """
         return keyword_filter.evaluate(link_text)
     
-    def _is_document_url(self, url: str) -> bool:
-        """Check if URL points to a document"""
-        doc_extensions = ['.pdf', '.docx', '.doc', '.pptx', '.xlsx', '.xls']
-        return any(url.lower().endswith(ext) for ext in doc_extensions)
-    
-    def _get_file_extension(self, url: str) -> str:
-        """Extract file extension from URL"""
+    def _is_document_url(
+        self,
+        url: str,
+        extensions: Optional[List[str]] = None,
+        mime_hint: str = "",
+        download_hint: str = ""
+    ) -> bool:
+        """Check if URL (path, query params, MIME type, or download attr) points to a document."""
+        doc_extensions = extensions or ['.pdf', '.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls']
         parsed = urlparse(url)
         path = parsed.path.lower()
-        
-        if path.endswith('.pdf'):
+
+        # 1. Check URL path (ignores query string & fragment like .pdf?download=1#page=2)
+        if any(path.endswith(ext) for ext in doc_extensions):
+            return True
+
+        # 2. Check query parameter values (e.g. download.php?file=notice.pdf)
+        query_params = parse_qs(parsed.query)
+        for values in query_params.values():
+            for val in values:
+                val_lower = val.lower()
+                if any(val_lower.endswith(ext) for ext in doc_extensions):
+                    return True
+
+        # 3. Check HTML type / download hints
+        if mime_hint:
+            doc_mimes = (
+                'application/pdf',
+                'application/msword',
+                'application/vnd.openxmlformats-officedocument',
+                'application/vnd.ms-',
+            )
+            if any(m in mime_hint.lower() for m in doc_mimes):
+                return True
+
+        if download_hint:
+            dl_lower = download_hint.lower()
+            if any(dl_lower.endswith(ext) for ext in doc_extensions):
+                return True
+
+        return False
+
+    def _get_file_extension(self, url: str, mime_hint: str = "", download_hint: str = "") -> str:
+        """Extract file extension from URL path, query params, download attr, or MIME type."""
+        parsed = urlparse(url)
+        candidates = [parsed.path.lower()]
+        for values in parse_qs(parsed.query).values():
+            candidates.extend(v.lower() for v in values)
+        if download_hint:
+            candidates.append(download_hint.lower())
+
+        for target in candidates:
+            if target.endswith('.pdf'):
+                return 'pdf'
+            elif target.endswith('.docx') or target.endswith('.doc'):
+                return 'docx'
+            elif target.endswith('.pptx') or target.endswith('.ppt'):
+                return 'pptx'
+            elif target.endswith('.xlsx') or target.endswith('.xls'):
+                return 'xlsx'
+
+        if 'pdf' in (mime_hint or '').lower():
             return 'pdf'
-        elif path.endswith('.docx') or path.endswith('.doc'):
-            return 'docx'
-        elif path.endswith('.pptx') or path.endswith('.ppt'):
-            return 'pptx'
-        elif path.endswith('.xlsx') or path.endswith('.xls'):
-            return 'xlsx'
-        else:
-            return 'unknown'
+        return 'unknown'
     
     def get_page_metadata(self, url: str) -> Dict[str, Any]:
         """
