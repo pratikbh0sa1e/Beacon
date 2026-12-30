@@ -4,10 +4,24 @@ from typing import List, Optional
 from pydantic import BaseModel
 from datetime import datetime
 
-from backend.database import SessionLocal, UserNote, User, Document
+from backend.database import SessionLocal, UserNote, User, Document, DocumentMetadata
 from backend.routers.auth_router import get_current_user
 
 router = APIRouter(prefix="/api/notes", tags=["notes"])
+
+
+def _resolve_document_titles(db: Session, doc_ids: List[int]) -> dict:
+    """Batch-resolve display titles for documents (DocumentMetadata.title fallback to Document.filename)."""
+    unique_ids = [doc_id for doc_id in set(doc_ids) if doc_id]
+    if not unique_ids:
+        return {}
+    rows = (
+        db.query(Document.id, Document.filename, DocumentMetadata.title)
+        .outerjoin(DocumentMetadata, DocumentMetadata.document_id == Document.id)
+        .filter(Document.id.in_(unique_ids))
+        .all()
+    )
+    return {doc_id: (meta_title or filename) for doc_id, filename, meta_title in rows}
 
 
 def get_db():
@@ -84,8 +98,8 @@ def create_note(
     # Add document title if linked
     response = NoteResponse.from_orm(new_note)
     if new_note.document_id:
-        document = db.query(Document).filter(Document.id == new_note.document_id).first()
-        response.document_title = document.title if document else None
+        titles = _resolve_document_titles(db, [new_note.document_id])
+        response.document_title = titles.get(new_note.document_id)
     
     return response
 
@@ -117,13 +131,13 @@ def get_my_notes(
     # Order by pinned first, then by updated date
     notes = query.order_by(UserNote.is_pinned.desc(), UserNote.updated_at.desc()).all()
     
-    # Add document titles
+    # Batch-resolve document titles (avoids N+1 queries)
+    titles = _resolve_document_titles(db, [n.document_id for n in notes if n.document_id])
     result = []
     for note in notes:
         note_response = NoteResponse.from_orm(note)
         if note.document_id:
-            document = db.query(Document).filter(Document.id == note.document_id).first()
-            note_response.document_title = document.title if document else None
+            note_response.document_title = titles.get(note.document_id)
         result.append(note_response)
     
     return result
@@ -148,8 +162,8 @@ def get_note(
     
     response = NoteResponse.from_orm(note)
     if note.document_id:
-        document = db.query(Document).filter(Document.id == note.document_id).first()
-        response.document_title = document.title if document else None
+        titles = _resolve_document_titles(db, [note.document_id])
+        response.document_title = titles.get(note.document_id)
     
     return response
 
@@ -191,8 +205,8 @@ def update_note(
     
     response = NoteResponse.from_orm(note)
     if note.document_id:
-        document = db.query(Document).filter(Document.id == note.document_id).first()
-        response.document_title = document.title if document else None
+        titles = _resolve_document_titles(db, [note.document_id])
+        response.document_title = titles.get(note.document_id)
     
     return response
 
