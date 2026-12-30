@@ -121,7 +121,7 @@ def process_ocr_background(document_id: int, file_path: str, file_ext: str, db_s
         # Convert all numpy types to Python types
         ocr_result = OCRResult(
             document_id=document_id,
-            engine_used='easyocr',
+            engine_used=ocr_metadata.get('engine', 'gemini-3.5-flash-lite-vision'),
             confidence_score=float(ocr_metadata.get('confidence')) if ocr_metadata.get('confidence') is not None else None,
             extraction_time=float(ocr_metadata.get('extraction_time')) if ocr_metadata.get('extraction_time') is not None else None,
             language_detected=ocr_metadata.get('language_detected'),
