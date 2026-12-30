@@ -32,6 +32,7 @@ export const SystemHealthPage = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [vectorStats, setVectorStats] = useState(null);
+  const [storageStats, setStorageStats] = useState(null);
   const [systemStatus, setSystemStatus] = useState({
     database: "healthy",
     vectorStore: "healthy",
@@ -62,6 +63,19 @@ export const SystemHealthPage = () => {
         }));
       } catch (error) {
         setSystemStatus((prev) => ({ ...prev, aiService: "unhealthy" }));
+      }
+
+      // Check Supabase S3 storage usage & limit
+      try {
+        const storageResponse = await documentAPI.getStorageHealth();
+        setStorageStats(storageResponse.data);
+        setSystemStatus((prev) => ({
+          ...prev,
+          storage: storageResponse.data?.status || "unhealthy",
+        }));
+      } catch {
+        setStorageStats(null);
+        setSystemStatus((prev) => ({ ...prev, storage: "unhealthy" }));
       }
 
       // Database is healthy if we got this far
@@ -308,13 +322,127 @@ export const SystemHealthPage = () => {
               {getStatusBadge(systemStatus.storage)}
               <p className="text-sm text-muted-foreground mt-3">
                 {systemStatus.storage === "healthy"
-                  ? "File storage operational"
+                  ? storageStats?.used_mb != null
+                    ? `${storageStats.used_mb} / ${storageStats.limit_mb} MB used`
+                    : "File storage operational"
+                  : systemStatus.storage === "warning"
+                  ? `Storage ${storageStats?.percent_used ?? ""}% full`
                   : "Storage service issues"}
               </p>
             </CardContent>
           </Card>
         </motion.div>
       </div>
+
+      {/* Supabase S3 Storage Usage */}
+      {storageStats && (
+        <Card className="glass-card border-border/50">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="flex items-center gap-2">
+                <HardDrive className="h-5 w-5 text-primary" />
+                Supabase S3 Storage
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="font-mono text-xs">
+                  Bucket: {storageStats.bucket}
+                </Badge>
+                {storageStats.public !== null && storageStats.public !== undefined && (
+                  <Badge
+                    className={
+                      storageStats.public
+                        ? "bg-warning/15 text-warning border-warning/30"
+                        : "bg-success/15 text-success border-success/30"
+                    }
+                  >
+                    {storageStats.public ? "Public" : "Private"}
+                  </Badge>
+                )}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {storageStats.error ? (
+              <p className="text-sm text-destructive">{storageStats.error}</p>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium text-foreground">
+                      {storageStats.used_mb} MB filled of {storageStats.limit_mb} MB
+                    </span>
+                    <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                      {storageStats.percent_used}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full bg-secondary overflow-hidden">
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min(100, storageStats.percent_used || 0)}%` }}
+                      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                      className={`h-full rounded-full ${
+                        storageStats.percent_used >= 95
+                          ? "bg-destructive"
+                          : storageStats.percent_used >= 80
+                          ? "bg-warning"
+                          : "bg-primary"
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="p-3.5 rounded-lg bg-secondary/50 border border-border">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Filled
+                    </p>
+                    <p className="font-heading text-xl font-semibold mt-1 tabular-nums">
+                      {storageStats.used_mb} MB
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-secondary/50 border border-border">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Remaining
+                    </p>
+                    <p className="font-heading text-xl font-semibold mt-1 tabular-nums">
+                      {storageStats.remaining_mb} MB
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-secondary/50 border border-border">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Plan Limit
+                    </p>
+                    <p className="font-heading text-xl font-semibold mt-1 tabular-nums">
+                      {storageStats.limit_mb} MB
+                    </p>
+                  </div>
+                  <div className="p-3.5 rounded-lg bg-secondary/50 border border-border">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">
+                      Stored Files
+                    </p>
+                    <p className="font-heading text-xl font-semibold mt-1 tabular-nums">
+                      {storageStats.file_count}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="text-xs text-muted-foreground">
+                  Usage is calculated live from the Supabase Storage API. Set{" "}
+                  <code className="font-mono text-[11px] bg-secondary px-1 py-0.5 rounded">
+                    SUPABASE_STORAGE_LIMIT_MB
+                  </code>{" "}
+                  to override the default 1024 MB (1 GB free tier) limit.
+                  {storageStats.public && (
+                    <span className="text-warning ml-1">
+                      Note: bucket is currently public — anyone with a file URL can download it.
+                    </span>
+                  )}
+                </p>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Vector Store Details */}
       {vectorStats && (

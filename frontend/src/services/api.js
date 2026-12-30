@@ -101,6 +101,7 @@ export const documentAPI = {
     api.get(`/documents/${docId}/download`, { responseType: "blob" }),
   reprocessEmbeddings: () => api.post("/documents/reprocess-embeddings"),
   getVectorStats: () => api.get("/documents/vector-stats"),
+  getStorageHealth: () => api.get("/storage/health"),
 
   // Workflow endpoints
   submitForReview: (docId) => api.post(`/documents/${docId}/submit-for-review`),

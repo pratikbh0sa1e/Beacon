@@ -184,6 +184,128 @@ def health_check():
         "services": ["auth", "documents", "chat", "approvals", "data-sources", "insights"]
     }
 
+from fastapi import Depends, HTTPException
+from backend.routers.auth_router import get_current_user
+from backend.constants.roles import DEVELOPER, MINISTRY_ADMIN, UNIVERSITY_ADMIN
+
+
+@app.get("/storage/health")
+def get_storage_health(current_user=Depends(get_current_user)):
+    """Return real Supabase S3 storage usage, file count, bucket visibility, and plan limit."""
+    if current_user.role not in (DEVELOPER, MINISTRY_ADMIN, UNIVERSITY_ADMIN):
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return _fetch_supabase_storage_health()
+
+
+def _fetch_supabase_storage_health():
+    import requests
+
+    supabase_url = (os.getenv("SUPABASE_URL") or "").strip().strip('"').strip("'").rstrip("/")
+    supabase_key = (os.getenv("SUPABASE_KEY") or "").strip().strip('"').strip("'")
+    bucket = (os.getenv("SUPABASE_BUCKET_NAME") or "Docs").strip().strip('"').strip("'")
+    limit_env = os.getenv("SUPABASE_STORAGE_LIMIT_MB")
+    limit_mb = float(limit_env) if limit_env else 1024.0
+    limit_source = "env:SUPABASE_STORAGE_LIMIT_MB" if limit_env else "default_free_tier_1024mb"
+
+    if not supabase_url or not supabase_key:
+        return {
+            "status": "unhealthy",
+            "bucket": bucket,
+            "error": "SUPABASE_URL or SUPABASE_KEY is not configured",
+        }
+
+    headers = {
+        "apikey": supabase_key,
+        "Authorization": f"Bearer {supabase_key}",
+        "Content-Type": "application/json",
+    }
+
+    try:
+        # 1. Bucket metadata (public/private visibility + per-file size limit)
+        is_public = None
+        file_size_limit = None
+        meta_resp = requests.get(
+            f"{supabase_url}/storage/v1/bucket/{bucket}",
+            headers=headers,
+            timeout=10,
+        )
+        if meta_resp.status_code == 200:
+            bmeta = meta_resp.json()
+            is_public = bmeta.get("public")
+            file_size_limit = bmeta.get("file_size_limit")
+
+        # 2. Recursively list objects with pagination and sum exact metadata.size
+        used_bytes = 0
+        file_count = 0
+        prefixes = [""]
+        max_pages_per_prefix = 20
+        visited = set()
+
+        while prefixes:
+            prefix = prefixes.pop()
+            if prefix in visited:
+                continue
+            visited.add(prefix)
+
+            offset = 0
+            page_limit = 1000
+            for _ in range(max_pages_per_prefix):
+                list_resp = requests.post(
+                    f"{supabase_url}/storage/v1/object/list/{bucket}",
+                    headers=headers,
+                    json={"prefix": prefix, "limit": page_limit, "offset": offset},
+                    timeout=15,
+                )
+                list_resp.raise_for_status()
+                items = list_resp.json() or []
+                for item in items:
+                    if item.get("id") is None and item.get("name"):
+                        # Folder entry
+                        sub = f"{prefix}{item['name']}/"
+                        prefixes.append(sub)
+                    else:
+                        file_count += 1
+                        size = (item.get("metadata") or {}).get("size") or 0
+                        used_bytes += int(size)
+
+                if len(items) < page_limit:
+                    break
+                offset += page_limit
+
+        used_mb = round(used_bytes / (1024 * 1024), 2)
+        remaining_mb = round(max(0.0, limit_mb - used_mb), 2)
+        percent_used = round(min(100.0, (used_mb / limit_mb) * 100.0), 1) if limit_mb > 0 else 0.0
+
+        status = "healthy"
+        if percent_used >= 95:
+            status = "unhealthy"
+        elif percent_used >= 80:
+            status = "warning"
+
+        return {
+            "status": status,
+            "provider": "supabase_storage",
+            "bucket": bucket,
+            "public": is_public,
+            "file_size_limit_bytes": file_size_limit,
+            "file_count": file_count,
+            "used_bytes": used_bytes,
+            "used_mb": used_mb,
+            "limit_mb": limit_mb,
+            "remaining_mb": remaining_mb,
+            "percent_used": percent_used,
+            "limit_source": limit_source,
+        }
+    except Exception as e:
+        logger.error(f"Error checking Supabase storage health: {e}")
+        return {
+            "status": "unhealthy",
+            "provider": "supabase_storage",
+            "bucket": bucket,
+            "error": str(e),
+        }
+
+
 @app.get("/quota/status")
 async def get_quota_status():
     """Get current quota status for all cloud services"""
