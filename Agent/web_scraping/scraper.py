@@ -117,7 +117,8 @@ class WebScraper:
         soup: BeautifulSoup,
         url: str,
         extensions: List[str] = None,
-        keywords: List[str] = None
+        keywords: List[str] = None,
+        verify_headers: bool = False
     ) -> List[Dict[str, str]]:
         """
         Extract document links from an already-parsed BeautifulSoup object.
@@ -188,6 +189,12 @@ class WebScraper:
 
             if not self._is_document_url(absolute_url, normalized_exts, mime_hint, download_hint):
                 continue
+
+            if verify_headers:
+                header_info = self.verify_document_url_headers(absolute_url)
+                if not header_info.get("is_document"):
+                    logger.debug(f"Skipping non-document after header check: {absolute_url} ({header_info.get('content_type')})")
+                    continue
 
             canon_url = canonicalize_url(absolute_url)
             if canon_url in seen_urls:
@@ -321,6 +328,47 @@ class WebScraper:
         """
         return keyword_filter.evaluate(link_text)
     
+    def verify_document_url_headers(self, url: str, timeout: int = 10) -> Dict[str, Any]:
+        """Verify whether a URL serves a document via HTTP Content-Type / Content-Disposition.
+
+        Uses HEAD first and falls back to streaming GET (immediately closed) if the
+        server returns 405 Method Not Allowed or 403 Forbidden.
+        """
+        doc_mimes = (
+            'application/pdf',
+            'application/msword',
+            'application/vnd.openxmlformats-officedocument',
+            'application/vnd.ms-',
+        )
+        doc_exts = ('.pdf', '.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls')
+
+        try:
+            resp = self.session.head(url, timeout=timeout, allow_redirects=True)
+            if resp.status_code in (405, 403, 501):
+                resp = self.session.get(url, timeout=timeout, stream=True, allow_redirects=True)
+                resp.close()
+
+            if resp.status_code >= 400:
+                return {"is_document": False, "status_code": resp.status_code, "content_type": "", "filename": None}
+
+            content_type = (resp.headers.get("Content-Type") or "").lower()
+            content_disp = resp.headers.get("Content-Disposition") or ""
+            content_disp_lower = content_disp.lower()
+
+            is_doc = (
+                any(m in content_type for m in doc_mimes)
+                or any(ext in content_disp_lower for ext in doc_exts)
+            )
+            return {
+                "is_document": is_doc,
+                "status_code": resp.status_code,
+                "content_type": content_type,
+                "content_disposition": content_disp,
+            }
+        except requests.RequestException as e:
+            logger.debug(f"Header verification failed for {url}: {e}")
+            return {"is_document": False, "error": str(e), "content_type": "", "content_disposition": ""}
+
     def _is_document_url(
         self,
         url: str,

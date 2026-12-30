@@ -5,10 +5,13 @@ import logging
 from typing import List, Dict, Any, Optional
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse, parse_qs, urlencode, urlunparse
+import hashlib
 import re
 import time
 
 from .config import ScrapingConfig
+from .robots_checker import RobotsChecker
+from .retry_utils import retry_with_backoff, RetriableError
 
 logger = logging.getLogger(__name__)
 
@@ -16,14 +19,17 @@ logger = logging.getLogger(__name__)
 class PaginationEngine:
     """Automatically detect and follow pagination links"""
     
-    def __init__(self, scraper):
+    def __init__(self, scraper, respect_robots: bool = True):
         """
         Initialize pagination engine
         
         Args:
             scraper: WebScraper instance to use for fetching pages
+            respect_robots: Respect site robots.txt directives (RFC 9309)
         """
         self.scraper = scraper
+        self.respect_robots = respect_robots
+        self.robots_checker = RobotsChecker() if respect_robots else None
     
     _DOC_EXTENSIONS = ('.pdf', '.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls')
 
@@ -373,6 +379,7 @@ class PaginationEngine:
 
         all_documents = []
         seen_doc_urls = set()
+        seen_page_fingerprints = set()
         current_url = base_url
         pages_scraped = 0
         consecutive_no_new = 0
@@ -389,19 +396,40 @@ class PaginationEngine:
             if canonical_current in visited_urls:
                 logger.info(f"Cycle detected at {current_url}, terminating pagination")
                 break
+            if self.robots_checker and not self.robots_checker.can_fetch(current_url):
+                logger.warning(f"Blocked by robots.txt, skipping: {current_url}")
+                break
             visited_urls.add(canonical_current)
 
             pages_scraped += 1
             logger.info(f"Scraping page {pages_scraped}: {current_url}")
             
-            # Fetch page ONCE and reuse parsed soup for both link extraction and pagination
+            # Fetch page ONCE with retry/backoff on transient 429/5xx errors
             try:
-                response = self.scraper.session.get(current_url, timeout=30)
-                response.raise_for_status()
+                def _fetch():
+                    resp = self.scraper.session.get(current_url, timeout=30)
+                    if resp.status_code in (429, 500, 502, 503, 504):
+                        retry_after = resp.headers.get("Retry-After") if hasattr(resp, "headers") else None
+                        if retry_after and str(retry_after).isdigit():
+                            time.sleep(min(int(retry_after), 10))
+                        raise RetriableError(f"HTTP {resp.status_code} fetching {current_url}")
+                    resp.raise_for_status()
+                    return resp
+
+                response = retry_with_backoff(_fetch, max_retries=3, base_delay=1.0)
                 soup = BeautifulSoup(response.content, 'html.parser')
             except Exception as e:
                 logger.error(f"Error fetching page {pages_scraped}: {str(e)}")
                 break
+
+            # Respect <link rel="canonical"> loop-back trap on pages > 1
+            if pages_scraped > 1:
+                canonical_tag = soup.find('link', rel=lambda v: v and 'canonical' in ([v] if isinstance(v, str) else v))
+                if canonical_tag and canonical_tag.get('href'):
+                    canon_href = canonicalize_url(urljoin(current_url, canonical_tag['href']))
+                    if canon_href in visited_urls and canon_href != canonical_current:
+                        logger.info(f"Canonical tag on page {pages_scraped} loops back to visited page {canon_href}; stopping")
+                        break
             
             # Find documents on current page (avoid double HTTP fetch)
             if hasattr(self.scraper, "extract_document_links_from_soup"):
@@ -413,6 +441,14 @@ class PaginationEngine:
             if not documents:
                 logger.info(f"No documents found on page {pages_scraped}, terminating pagination early")
                 break
+
+            # Content fingerprint check: detect soft-404 / loop-back returning identical doc set
+            page_doc_keys = sorted(canonicalize_url(d.get('url', '')) for d in documents if d.get('url'))
+            page_fp = hashlib.sha256("|".join(page_doc_keys).encode("utf-8")).hexdigest()
+            if page_fp in seen_page_fingerprints:
+                logger.info(f"Page {pages_scraped} returned identical document set as an earlier page; stopping pagination")
+                break
+            seen_page_fingerprints.add(page_fp)
             
             # Deduplicate documents across pages (e.g. pinned/featured PDFs)
             new_documents = []
