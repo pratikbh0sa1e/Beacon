@@ -1,135 +1,107 @@
-# 🎯 BEACON - Government Policy Intelligence Platform
+<div align="center">
 
-**AI-powered platform for Ministry of Education (MoE) and Higher-Education institutions to retrieve, understand, compare, explain, and audit government policies.**
+# BEACON
 
-[![Status](https://img.shields.io/badge/status-production%20ready-brightgreen)]()
-[![Version](https://img.shields.io/badge/version-2.0.0-blue)]()
-[![Python](https://img.shields.io/badge/python-3.11%2B-blue)]()
-[![React](https://img.shields.io/badge/react-18-blue)]()
+**Government Policy Intelligence Platform**
 
----
+Retrieve, understand, compare, audit, and track amendments across government policy documents — built for the Ministry of Education (MoE) and higher-education institutions.
 
-## 📚 Documentation Structure
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-4169E1?logo=postgresql&logoColor=white)](https://github.com/pgvector/pgvector)
+[![Gemini](https://img.shields.io/badge/LLM-Gemini%203.5%20Flash%20Lite-8E75B2?logo=google&logoColor=white)](https://ai.google.dev/)
+[![Status](https://img.shields.io/badge/status-active-brightgreen)]()
 
-This project uses a **phase-based documentation system** for better organization:
+[Quick Start](#-quick-start) · [Architecture](#-architecture) · [Features](#-features) · [API](#-api-overview) · [Database Schema](docs/DATABASE_SCHEMA.md) · [Docs](#-documentation)
 
-### Core Documentation
-
-- **README.md** (this file) - Quick start and overview
-- **PROJECT_DESCRIPTION.md** - Comprehensive technical documentation
-
-### Phase Documentation
-
-1. **PHASE_1_SETUP_AND_AUTHENTICATION.md** (7 documents)
-   - Email verification system
-   - Two-step registration
-   - University email domain validation
-   - Authentication setup guides
-
-2. **PHASE_2_DOCUMENT_MANAGEMENT.md** (15 documents)
-   - Document approval workflows
-   - Draft and review processes
-   - Access control and security
-   - Status visibility and badges
-   - Search and sorting features
-
-3. **PHASE_3_INSTITUTION_AND_ROLE_MANAGEMENT.md** (22 documents)
-   - Institution hierarchy management
-   - Ministry and university relationships
-   - Role-based permissions
-   - Institution deletion workflows
-   - User management strategies
-
-4. **PHASE_4_ADVANCED_FEATURES_AND_OPTIMIZATIONS.md** (61 documents)
-   - Chat system and voice queries
-   - Notification system
-   - RAG and vector store optimizations
-   - Performance improvements (Redis, caching, indexing)
-   - External data sources
-   - Analytics and insights
-   - UI/UX fixes and enhancements
-   - Security audits and fixes
+</div>
 
 ---
 
-## ✨ Key Features
+## Overview
 
-### 🤖 AI-Powered Intelligence (Google Services)
+BEACON turns large collections of government circulars, notifications, acts, and amendments into a searchable, citation-backed, role-governed knowledge base.
 
-- 🧠 **Gemini 2.5 Flash:** Latest Google AI for advanced reasoning and policy analysis
-- 🎤 **Voice Queries:** Google Speech-to-Text API supporting 98+ languages
-- 👁️ **Smart OCR:** Google Cloud Vision API for text extraction from images and PDFs
-- 🌍 **Multilingual:** 100+ languages including Hindi, Tamil, Telugu, Bengali
-- 📊 **Policy Analysis:** Compare documents, detect conflicts, check compliance
-- 🔍 **Contextual Search:** Understand intent and provide relevant answers
-
-### 📄 Document Management
-
-- 📁 **Multi-format Support:** PDF, DOCX, PPTX, Images (with Google OCR)
-- 🔍 **Hybrid Search:** Semantic + keyword search with intelligent ranking
-- ⚡ **Lazy RAG:** Instant uploads, on-demand embedding for faster processing
-- 📚 **Citation Tracking:** All AI answers include source documents with page numbers
-- 🔐 **Role-Based Access:** Hierarchical document visibility and permissions
-- 📋 **Document Families:** Group related documents for better organization
-
-### 👥 User & Institution Management
-
-- 🏛️ **Role Hierarchy:** Developer → Ministry Admin → University Admin → Document Officer → Student
-- 🏢 **Institution Types:** Universities, Hospitals, Research Centers, Defense Academies
-- ✅ **Approval Workflows:** Multi-level document and user approval system
-- 📧 **Email Verification:** Secure two-step registration with domain validation
-- 🔔 **Smart Notifications:** Contextual alerts based on role and activity
-
-### 🚀 Advanced Features
-
-- 📱 **Mobile-First:** Responsive design optimized for all devices
-- 🔔 **Real-time Notifications:** Hierarchical notification routing system
-- 📈 **Analytics Dashboard:** System health, activity tracking, user insights
-- 🔗 **External Data Sync:** Connect to ministry databases and APIs
-- 🎨 **Theme Support:** Light/dark mode with persistent user preferences
-- 💬 **Live Chat:** Real-time AI assistant with conversation history
+It runs in **cloud-only mode** out of the box (no local GPU required) using **Google Gemini** (`gemini-3.5-flash-lite`) for reasoning, reranking, metadata extraction, and multimodal OCR fallback, paired with **PostgreSQL + pgvector** (`HNSW` + `GIN tsvector`) and **Reciprocal Rank Fusion (RRF)** hybrid search.
 
 ---
 
-## 🚀 Quick Start
+## Features
+
+| Area | Capabilities |
+| :--- | :--- |
+| **Hybrid RAG & ReAct Agent** | RRF hybrid search combining pgvector cosine (`HNSW`) + PostgreSQL full-text (`GIN tsvector`), lazy on-demand embeddings, inline source citations, Markdown streaming, `ContextVar`-isolated RBAC. |
+| **Bitemporal Amendments & Versioning** | Tracks `issued_date`, `effective_from`, `effective_to`, `circular_number`, `doc_nature` (`PRINCIPAL`, `AMENDMENT`, `CORRIGENDUM`, `REPEAL_ORDER`, etc.), clause-level parsing (`document_clauses`), relation graph (`document_relations`), and Indian gazette amendment extraction. |
+| **4-Tier Deduplication** | Binary SHA-256 (`binary_sha256`), normalized text SHA-256 (`content_hash`), 64-bit SimHash LSH (`document_lsh_buckets`), and family-level single-latest constraints (`uq_documents_family_single_latest`). |
+| **Hardened Web Scraping** | Automatic pagination (`rel="next"` → query params → strict `/page/N/` → semantic `next`), single-fetch soup reuse, query-string & embedded PDF discovery (`<a>`, `<iframe>`, `<embed>`, `<object>`, `data-pdf`), `HEAD`/streaming `GET` MIME verification, `robots.txt` compliance, `429`/`5xx` retry with backoff, URL canonicalization, and canonical/content-hash loop guards. |
+| **OCR & Multilingual Input** | PDF text extraction with `PyMuPDF`, Hindi/Devanagari scoring, **Gemini multimodal OCR fallback** when Vision API is unavailable, and Google Speech-to-Text voice queries. |
+| **Policy Analysis Tools** | Side-by-side policy comparison, deterministic conflict detection, and compliance checks. |
+| **Security & Sessions** | JWT auth honoring `ACCESS_TOKEN_EXPIRE_MINUTES`, unified session storage with live expiry countdown & cross-tab logout, rate-limiting middleware, SSRF URL validation, bounded SQLAlchemy `QueuePool`, strict RBAC (`developer` → `ministry_admin` → `university_admin` → `document_officer` → `student`). |
+| **Observability** | System Health dashboard with live **Supabase S3 storage** usage/limit/visibility endpoint (`GET /storage/health`), audit logs, and slow-request logging. |
+| **Modern Frontend** | React 18 + Vite + TailwindCSS + shadcn/ui with an *Editorial Civic-Tech* design system (`Instrument Sans` / `Inter` / `JetBrains Mono`), `CommandPalette`, grouped sidebar, `prefers-reduced-motion`, and staggered shimmer skeleton loaders. |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI["React 18 + Vite\n(Vercel)"] --> API["FastAPI Backend\n(Render)"]
+    API --> AUTH["JWT + RBAC + Rate Limit"]
+    API --> RAG["ReAct PolicyRAGAgent\n(Gemini 3.5 Flash Lite)"]
+    API --> SCRAPE["Hardened Scraper\n+ PaginationEngine"]
+    API --> AMEND["Clause Parser +\nAmendment Extractor"]
+    RAG --> DB[("Supabase PostgreSQL\npgvector HNSW + GIN tsvector")]
+    AMEND --> DB
+    SCRAPE --> DEDUP["4-Tier Deduplicator\n(SHA-256 / SimHash LSH)"]
+    DEDUP --> DB
+    API --> S3["Supabase Storage\n(Docs Bucket)"]
+    API --> REDIS["Upstash Redis\n(Cache)"]
+```
+
+### Tech Stack
+
+- **Backend:** FastAPI, SQLAlchemy 1.4, Alembic, PostgreSQL + `pgvector`, Redis (`fastapi-cache2`)
+- **AI / Retrieval:** Google Gemini (`gemini-3.5-flash-lite` via `GEMINI_MODEL`), Gemini embeddings (`1024`-dim padded), LangChain / LangGraph, BM25 + pgvector RRF
+- **Scraping:** `requests`, `BeautifulSoup4`, stdlib `urllib.robotparser`, `content_fingerprint` (canonical URLs + 64-bit SimHash)
+- **Frontend:** React 18, Vite, TailwindCSS, shadcn/ui, Zustand, Framer Motion, React Router v6, Axios
+- **Deployment:** Vercel (frontend), Render (backend, cloud-only slug **~560–710 MB**), Supabase (DB + S3 storage), Upstash (Redis)
+
+---
+
+## Quick Start
 
 ### Prerequisites
 
-- Python 3.11+
-- PostgreSQL 15+ with pgvector extension
-- Node.js 18+
-- Supabase account (or S3-compatible storage)
-- Google API key (Gemini)
+- Python `3.11+`
+- Node.js `18+`
+- PostgreSQL `15+` with `pgvector` (or a Supabase project)
+- Google Gemini API key
 
-### 1. Clone Repository
-
-```bash
-git clone <repository-url>
-cd Beacon__V1
-```
-
-### 2. Backend Setup
+### 1. Clone & install backend
 
 ```bash
-# Create virtual environment
+git clone https://github.com/pratikbh0sa1e/Beacon.git
+cd Beacon
+
 python -m venv venv
-
-# Activate (Windows)
+# Windows
 venv\Scripts\activate
-
-# Activate (Linux/Mac)
+# macOS / Linux
 source venv/bin/activate
 
-# Install dependencies
 pip install -r requirements.txt
 ```
 
-### 3. Configure Environment
+> **Note:** `requirements.txt` is optimized for cloud-only deployment (heavy local ML packages like `torch` and `transformers` are commented out).
 
-Create `.env` file in root directory:
+### 2. Configure environment
+
+Create a `.env` file in the repository root:
 
 ```env
-# Database
+# Database (Supabase / PostgreSQL)
 DATABASE_HOSTNAME=your-db-host
 DATABASE_PORT=5432
 DATABASE_NAME=postgres
@@ -141,492 +113,150 @@ SUPABASE_URL=https://your-project.supabase.co
 SUPABASE_KEY=your-supabase-key
 SUPABASE_BUCKET_NAME=Docs
 
-# AI Service
+# AI / Cloud-only mode
+CLOUD_ONLY_MODE=true
 GOOGLE_API_KEY=your-google-api-key
+GEMINI_MODEL=gemini-3.5-flash-lite
+RERANKER_PROVIDER=gemini
 
-# JWT Authentication
+# Authentication
 JWT_SECRET_KEY=your-secret-key
 JWT_ALGORITHM=HS256
-JWT_EXPIRATION_MINUTES=1440
+ACCESS_TOKEN_EXPIRE_MINUTES=1440
 
-# Email (Optional - for verification)
+# CORS / Frontend
+FRONTEND_URL=http://localhost:5173
+
+# Optional: Redis & SMTP
+REDIS_URL=redis://localhost:6379
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=your-email@gmail.com
 SMTP_PASSWORD=your-app-password
 FROM_EMAIL=your-email@gmail.com
 FROM_NAME=BEACON System
-FRONTEND_URL=http://localhost:5173
-
-# Redis (Optional - for caching)
-REDIS_URL=redis://localhost:6379
 ```
 
-### 4. Database Setup
+### 3. Run migrations & start backend
 
 ```bash
-# Enable pgvector extension
-python scripts/enable_pgvector.py
-
-# Run migrations
 alembic upgrade head
-
-# Initialize developer account (optional)
 python backend/init_developer.py
+python -m uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 5. Start Backend
+Interactive OpenAPI docs: `http://localhost:8000/docs`
 
-```bash
-uvicorn backend.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Backend will be available at: http://localhost:8000
-
-### 6. Frontend Setup
+### 4. Start frontend
 
 ```bash
 cd frontend
-
-# Install dependencies
 npm install
-
-# Create .env file
-echo "VITE_API_BASE_URL=http://localhost:8000/api" > .env
-
-# Start development server
+echo "VITE_API_BASE_URL=http://localhost:8000" > .env
 npm run dev
 ```
 
-Frontend will be available at: http://localhost:5173
+Frontend runs at `http://localhost:5173`.
 
 ---
 
-## 🎯 Demo Account
+## Roles & Access Control
 
-For quick testing and demonstration purposes, a demo account is automatically created:
+| Capability | `developer` | `ministry_admin` | `university_admin` | `document_officer` | `student` |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Browse documents | All | Restricted+ | Institution | Institution | Public |
+| Upload documents | ✅ | Auto-approved | Needs approval | Needs approval | ❌ |
+| Approve / reject | ✅ | ✅ | Institution | ❌ | ❌ |
+| Manage institutions & users | ✅ | Limited | Institution | ❌ | ❌ |
+| Analytics & audit logs | ✅ | ✅ | Institution | ❌ | ❌ |
+| System & storage health | ✅ | ❌ | ❌ | ❌ | ❌ |
 
-**Demo Credentials:**
+---
 
+## API Overview
+
+| Domain | Endpoints |
+| :--- | :--- |
+| **Auth** | `POST /auth/register`, `POST /auth/login`, `POST /auth/verify-email/{token}`, `GET /auth/me` |
+| **Documents** | `POST /documents/upload`, `GET /documents/list`, `GET /documents/{id}`, `GET /documents/{id}/download`, `DELETE /documents/{id}` |
+| **Amendments** | Clause & bitemporal amendment endpoints (`backend/routers/amendment_router.py`) |
+| **Approvals** | `GET /approvals/pending`, `POST /approvals/{id}/approve`, `POST /approvals/{id}/reject` |
+| **Chat & Voice** | `POST /chat/query`, `POST /voice/query`, `GET /chat/sessions` |
+| **Web Scraping** | Admin-protected source management, pagination scraping, and scraping logs |
+| **Health** | `GET /health`, `GET /storage/health` (live Supabase bucket usage, limit, and visibility) |
+| **Notifications & Analytics** | `/notifications/*`, `/analytics/*`, `/audit/*` |
+
+Full live reference is served at `/docs` when the backend is running.
+
+---
+
+## Project Structure
+
+```text
+Beacon/
+├── Agent/
+│   ├── amendments/          # Clause parser & Indian gazette amendment extractor
+│   ├── chunking/            # Adaptive chunker with contextual headers
+│   ├── dedup/               # 4-tier deduplication (SHA-256 + SimHash LSH)
+│   ├── document_families/   # Family grouping & version management
+│   ├── embeddings/          # Gemini cloud embeddings (1024-dim)
+│   ├── lazy_rag/            # On-demand embedding pipeline
+│   ├── metadata/            # Metadata extractor, classifier & Gemini reranker
+│   ├── rag_agent/           # ReAct PolicyRAGAgent (ContextVar RBAC)
+│   ├── retrieval/           # RRF hybrid retriever (pgvector + BM25)
+│   ├── tools/               # Comparison, compliance & conflict detection
+│   ├── vector_store/        # pgvector store + RRF SQL search
+│   └── web_scraping/        # Hardened scraper, PaginationEngine, RobotsChecker, fingerprints
+├── backend/
+│   ├── routers/             # FastAPI routers (auth, docs, amendments, chat, scraping, etc.)
+│   ├── utils/               # OCR fallback, SSRF validator, rate limiter, cache keys, storage
+│   ├── database.py          # SQLAlchemy models & bounded QueuePool
+│   └── main.py              # App entry point, CORS, health & /storage/health
+├── frontend/
+│   └── src/                 # React 18 + Tailwind + shadcn/ui (CommandPalette, Skeletons, pages)
+├── alembic/                 # Database migrations
+├── docs/                    # Architecture, phase docs & DATABASE_SCHEMA.md
+├── scripts/                 # Maintenance & migration helpers
+├── tests/                   # Test suite
+└── requirements.txt         # Cloud-optimized backend dependencies
 ```
-Email: demo@beacon.system
-Password: demo123
-Role: Student
-```
 
-**What you can test:**
+---
 
-- ✅ Login functionality
-- ✅ Document browsing and search
-- ✅ AI chat with document queries
-- ✅ Mobile responsiveness
-- ✅ Voice queries (if microphone available)
+## Documentation
 
-**Create Demo Account Manually:**
+All project documentation lives under [`docs/`](docs/):
+
+- [`docs/DATABASE_SCHEMA.md`](docs/DATABASE_SCHEMA.md) — Exact live PostgreSQL schema snapshot (32 tables, columns, types, constraints, and indexes)
+- Architecture, phase guides, and deployment notes in [`docs/`](docs/)
+
+---
+
+## Testing & Verification
 
 ```bash
-# Run the demo account script
-python scripts/create_demo_account.py
-
-# Or on Windows
-scripts/create_demo_account.bat
-```
-
-> **Note**: This is a demo account with limited permissions. It cannot upload documents or access admin features.
-
----
-
-## 🚀 New Features & Google Services Integration
-
-### 🤖 Google AI Services
-
-**Gemini 2.5 Flash Integration:**
-
-- 🧠 **Advanced Reasoning:** Latest Gemini model for complex policy analysis
-- 🌍 **Multilingual Support:** 100+ languages including Indian regional languages
-- ⚡ **Fast Response:** Optimized for real-time chat interactions
-- 📊 **Context Awareness:** Understands document relationships and policy implications
-
-**Google Cloud Vision API:**
-
-- 📸 **OCR Processing:** Extract text from images and scanned documents
-- 🔍 **Handwriting Recognition:** Process handwritten notes and forms
-- 📄 **PDF Text Extraction:** Advanced text extraction from complex PDFs
-- 🌐 **Multi-language OCR:** Support for Hindi, Tamil, Telugu, Bengali, and more
-
-**Google Speech-to-Text API:**
-
-- 🎤 **Voice Queries:** Ask questions in natural language via audio
-- 🗣️ **98+ Languages:** Support for major world languages
-- 🎯 **High Accuracy:** Advanced speech recognition with punctuation
-- 📱 **Real-time Processing:** Live transcription for instant responses
-
-### 🆕 Latest Features (v2.0.0)
-
-**Enhanced Document Management:**
-
-- 📚 **Document Families:** Group related documents for better organization
-- 🔄 **Version Control:** Track document updates and changes
-- 🏷️ **Smart Tagging:** Auto-categorization based on content analysis
-- 📋 **Batch Operations:** Upload and process multiple documents simultaneously
-
-**Advanced AI Capabilities:**
-
-- 🧩 **Policy Comparison:** Side-by-side analysis of government policies
-- ⚠️ **Conflict Detection:** Identify contradictions between documents
-- ✅ **Compliance Checking:** Verify adherence to regulations and guidelines
-- 📈 **Trend Analysis:** Track policy changes over time
-
-**Smart Search & Retrieval:**
-
-- 🔍 **Hybrid Search:** Combines semantic and keyword search for better results
-- 🎯 **Contextual Ranking:** Results ranked by relevance and user role
-- 📊 **Search Analytics:** Track popular queries and document access patterns
-- 🔗 **Citation Tracking:** Full source attribution for all AI responses
-
-**Mobile-First Design:**
-
-- 📱 **Responsive UI:** Optimized for mobile devices and tablets
-- 👆 **Touch-Friendly:** Intuitive gestures and mobile navigation
-- 🔄 **Offline Support:** Basic functionality works without internet
-- 📲 **PWA Ready:** Install as a mobile app
-
-**Real-time Collaboration:**
-
-- 💬 **Live Chat:** Real-time messaging with AI assistant
-- 🔔 **Smart Notifications:** Contextual alerts based on user role and interests
-- 👥 **Team Workspaces:** Collaborative document review and approval
-- 📊 **Activity Feeds:** Track team actions and document changes
-
-**Enterprise Security:**
-
-- 🔐 **Zero-Trust Architecture:** Verify every request and user
-- 🛡️ **Data Encryption:** End-to-end encryption for sensitive documents
-- 📋 **Audit Trails:** Complete logging of all user actions
-- 🔒 **Role-Based Access:** Granular permissions based on organizational hierarchy
-
-### 🌟 Google Cloud Integration Benefits
-
-**Scalability:**
-
-- ☁️ **Auto-scaling:** Handle varying loads automatically
-- 🌍 **Global CDN:** Fast document access worldwide
-- 💾 **Unlimited Storage:** Scale storage as needed
-- ⚡ **Edge Computing:** Reduced latency with global edge locations
-
-**Reliability:**
-
-- 🔄 **99.9% Uptime:** Enterprise-grade availability
-- 🔧 **Auto-healing:** Self-recovering infrastructure
-- 📊 **Health Monitoring:** Proactive issue detection
-- 🔒 **Data Backup:** Automated backups and disaster recovery
-
-**Cost Optimization:**
-
-- 💰 **Pay-per-use:** Only pay for what you consume
-- 📊 **Usage Analytics:** Track and optimize costs
-- 🎯 **Smart Quotas:** Prevent unexpected charges
-- 💡 **Free Tier:** Generous free usage limits
-
----
-
-## 🏗️ System Architecture
-
-### Technology Stack
-
-**Backend:**
-
-- FastAPI (Python 3.11+)
-- PostgreSQL with pgvector extension
-- SQLAlchemy ORM with Alembic migrations
-- JWT authentication with role-based access
-- Redis caching for performance optimization
-
-**Frontend:**
-
-- React 18 with Vite build system
-- TailwindCSS + shadcn/ui components
-- Zustand state management
-- React Router v6 with protected routes
-- Axios for API calls with interceptors
-
-**Google Cloud AI Services:**
-
-- 🧠 **Gemini 2.5 Flash:** Advanced LLM for reasoning and analysis
-- 🎤 **Speech-to-Text API:** Voice query processing (98+ languages)
-- 👁️ **Cloud Vision API:** OCR and image text extraction
-- 🌍 **Translation API:** Multi-language document support
-- ☁️ **Cloud Storage:** Scalable document storage
-
-**AI/ML Stack:**
-
-- BGE-M3 embeddings (multilingual, 1024-dim)
-- pgvector for similarity search
-- Hybrid retrieval (semantic + keyword)
-- Lazy embedding strategy for performance
-- Citation tracking and source attribution
-
-**Infrastructure:**
-
-- Supabase (PostgreSQL + Storage)
-- Vercel (Frontend hosting)
-- Render (Backend hosting)
-- Upstash Redis (Caching)
-- UptimeRobot (Monitoring)
-
-### RAG Architecture
-
-```
-Upload → Process → Extract Metadata → Store
-                                        ↓
-Query → Search Metadata → Rerank → Embed (if needed) → Search → Answer + Citations
-```
-
-**Lazy Embedding Strategy:**
-
-- Documents uploaded instantly (no waiting for embedding)
-- Embeddings generated on first query
-- Subsequent queries use cached embeddings
-- Multi-machine support via PostgreSQL storage
-
----
-
-## 👥 User Roles & Hierarchy
-
-```
-Developer (Super Admin)
-    ↓
-Ministry Admin (MoE Officials)
-    ↓
-University Admin (Institution Heads)
-    ↓
-Document Officer (Upload/Manage Docs)
-    ↓
-Student (Read-Only Access)
-    ↓
-Public Viewer (Limited Access)
-```
-
-### Role Permissions
-
-| Feature            | Developer | Ministry Admin     | University Admin    | Document Officer    | Student     |
-| ------------------ | --------- | ------------------ | ------------------- | ------------------- | ----------- |
-| View all documents | ✅        | ✅ (restricted)    | ✅ (institution)    | ✅ (institution)    | ✅ (public) |
-| Upload documents   | ✅        | ✅ (auto-approved) | ✅ (needs approval) | ✅ (needs approval) | ❌          |
-| Approve documents  | ✅        | ✅                 | ✅ (institution)    | ❌                  | ❌          |
-| Manage users       | ✅        | ✅ (limited)       | ✅ (institution)    | ❌                  | ❌          |
-| System health      | ✅        | ❌                 | ❌                  | ❌                  | ❌          |
-| Analytics          | ✅        | ✅                 | ✅ (institution)    | ❌                  | ❌          |
-
----
-
-## 📡 API Endpoints
-
-### Authentication
-
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
-- `POST /api/auth/verify-email/{token}` - Email verification
-- `GET /api/auth/me` - Get current user
-
-### Documents
-
-- `POST /api/documents/upload` - Upload document
-- `GET /api/documents/list` - List documents (role-filtered)
-- `GET /api/documents/{id}` - Get document details
-- `GET /api/documents/{id}/download` - Download document
-- `DELETE /api/documents/{id}` - Delete document
-
-### Approvals
-
-- `GET /api/approvals/pending` - Get pending documents
-- `POST /api/approvals/{id}/approve` - Approve document
-- `POST /api/approvals/{id}/reject` - Reject document
-
-### Chat & AI
-
-- `POST /api/chat/query` - Ask AI question
-- `POST /api/voice/query` - Voice query (audio upload)
-- `GET /api/chat/sessions` - Get chat history
-
-### Institutions
-
-- `GET /api/institutions/list` - List institutions
-- `POST /api/institutions/create` - Create institution
-- `DELETE /api/institutions/{id}` - Delete institution
-
-### Notifications
-
-- `GET /api/notifications/list` - List notifications
-- `GET /api/notifications/unread-count` - Unread count
-- `POST /api/notifications/{id}/mark-read` - Mark as read
-
-### Analytics
-
-- `GET /api/analytics/stats` - System statistics
-- `GET /api/analytics/activity` - Activity feed
-- `GET /api/audit/logs` - Audit logs
-
-**Full API Documentation:** http://localhost:8000/docs
-
----
-
-## 🧪 Testing
-
-```bash
-# Run all tests
-python tests/run_all_tests.py
-
-# Individual tests
-python tests/test_embeddings.py
-python tests/test_voice_query.py
-python tests/test_multilingual_embeddings.py
-python tests/test_compliance_api.py
-python tests/test_conflict_detection_api.py
+# Run test suite
+pytest
+
+# Verify frontend production build
+cd frontend && npm run build
 ```
 
 ---
 
-## 📊 Performance Metrics
+## Recent Highlights
 
-| Operation           | Time   | Notes              |
-| ------------------- | ------ | ------------------ |
-| Document Upload     | 3-7s   | Instant response   |
-| Query (embedded)    | 4-7s   | Fast               |
-| Query (first time)  | 12-19s | Includes embedding |
-| Voice transcription | 5-10s  | 1 min audio        |
-| User Login          | <1s    | JWT generation     |
-
----
-
-## 🔐 Security Features
-
-- ✅ JWT-based authentication
-- ✅ Email verification required
-- ✅ Role-based access control (RBAC)
-- ✅ Document-level permissions
-- ✅ Audit logging for all actions
-- ✅ SQL injection prevention (SQLAlchemy ORM)
-- ✅ XSS protection (React escaping)
-- ✅ Soft deletes (preserve audit trail)
+- **Hardened scraping & pagination:** Single-fetch soup reuse, query-string/embed PDF discovery, `HEAD`/streaming `GET` header check, `robots.txt` compliance, `429`/`5xx` retry backoff, cross-page deduplication, and `<link rel="canonical">` / content-hash loop guards.
+- **Database schema cleanup:** Backfilled `source_url` (`352/352`), `content_hash` (`352/352`), and `effective_from` (`239/239`); removed dead `documents.family_id`, `documents.scraped_from_url`, `documents.file_hash` and 7 redundant indexes; fixed 4 runtime bugs referencing removed `Document` attributes.
+- **Bitemporal amendments & 4-tier dedup:** Added `document_relations`, `document_clauses`, `clause_amendments`, `document_lsh_buckets`, `HNSW` cosine index, and `GIN tsvector` full-text index.
+- **OCR & LLM migration:** Migrated from deprecated `gemini-2.5-flash` to `gemini-3.5-flash-lite` with multimodal OCR fallback when Vision API returns `403`.
+- **Auth & observability:** Unified session storage with live expiry sync and cross-tab logout; added live Supabase S3 storage usage card in System Health.
+- **Frontend modernization:** Editorial Civic-Tech redesign with `CommandPalette`, responsive grouped sidebar, staggered shimmer skeleton loaders across 11 pages, and `prefers-reduced-motion`.
 
 ---
 
-## 📁 Project Structure
+<div align="center">
 
-```
-Beacon__V1/
-├── Agent/                      # AI/ML Components
-│   ├── embeddings/            # BGE-M3 embeddings
-│   ├── voice/                 # Whisper transcription
-│   ├── rag_agent/             # ReAct agent
-│   ├── retrieval/             # Hybrid search
-│   ├── lazy_rag/              # On-demand embedding
-│   ├── vector_store/          # pgvector integration
-│   └── tools/                 # Search tools
-│
-├── backend/                    # FastAPI Backend
-│   ├── routers/               # API endpoints
-│   ├── utils/                 # Helper functions
-│   ├── database.py            # SQLAlchemy models
-│   └── main.py                # FastAPI app
-│
-├── frontend/                   # React Frontend
-│   ├── src/
-│   │   ├── components/        # Reusable components
-│   │   ├── pages/             # Route pages
-│   │   ├── services/          # API calls
-│   │   └── stores/            # Zustand stores
-│   └── package.json
-│
-├── alembic/                    # Database migrations
-├── scripts/                    # Utility scripts
-├── tests/                      # Test suite
-├── .env                        # Environment variables
-├── requirements.txt            # Python dependencies
-├── README.md                   # This file
-└── PROJECT_DESCRIPTION.md      # Detailed documentation
-```
+Built for Government Policy Intelligence · Repository: [pratikbh0sa1e/Beacon](https://github.com/pratikbh0sa1e/Beacon)
 
----
-
-## 🐛 Troubleshooting
-
-### Database Connection Issues
-
-```bash
-# Check PostgreSQL is running
-psql -h HOST -U USER -d DATABASE
-
-# Verify .env file has correct credentials
-# Test connection: python test_redis_connection.py
-```
-
-### GPU Not Detected
-
-```bash
-# Install PyTorch with CUDA support
-pip install torch --index-url https://download.pytorch.org/whl/cu118
-```
-
-### Voice Not Working
-
-```bash
-# Install FFmpeg
-# Windows: Download from https://ffmpeg.org/download.html
-# Linux: sudo apt install ffmpeg
-# Mac: brew install ffmpeg
-```
-
-### Email Verification Not Sending
-
-```bash
-# For Gmail:
-# 1. Enable 2-Factor Authentication
-# 2. Generate App Password: https://myaccount.google.com/apppasswords
-# 3. Use App Password as SMTP_PASSWORD in .env
-```
-
----
-
-## 🔄 Recent Updates
-
-### Version 2.0.0 (December 2025)
-
-- ✅ Migrated from FAISS to pgvector for multi-machine support
-- ✅ Implemented lazy RAG for instant document uploads
-- ✅ Added email verification system
-- ✅ Enhanced notification system with hierarchical routing
-- ✅ Improved analytics dashboard with system health monitoring
-- ✅ Optimized performance with Redis caching
-- ✅ Added voice query support (98+ languages)
-- ✅ Implemented document approval workflows
-- ✅ Enhanced role-based access control
-
----
-
-## 📞 Support
-
-- **Documentation:** See phase documentation files for detailed guides
-- **API Docs:** http://localhost:8000/docs
-- **Logs:** `Agent/agent_logs/`
-- **Tests:** `python tests/run_all_tests.py`
-
----
-
-## 🎯 Key Achievements
-
-✅ Multi-format document processing  
-✅ Multilingual embeddings (100+ languages)  
-✅ Voice query system (98+ languages)  
-✅ Lazy RAG (instant uploads)  
-✅ Hybrid retrieval (semantic + keyword)  
-✅ External data ingestion  
-✅ Citation tracking  
-✅ Production-ready
-
----
-
-**Built with ❤️ for Government Policy Intelligence**
-
-**Version:** 2.0.0 | **Status:** ✅ Production Ready | **Last Updated:** December 5, 2025
+</div>
