@@ -295,7 +295,7 @@ async def chat_health():
         rag_agent = get_agent()
         return {
             "status": "healthy",
-            "model": "gemini-2.5-flash",
+            "model": os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"),
             "tools": len(rag_agent.tools)
         }
     except Exception as e:

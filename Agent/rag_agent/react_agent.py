@@ -372,11 +372,12 @@ class PolicyRAGAgent:
                     logger.warning("GOOGLE_API_KEY not found - Gemini unavailable")
                     return None
                 
-                logger.info("Initializing Gemini (gemini-2.5-flash) for RAG agent with quota management")
+                model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+                logger.info(f"Initializing Gemini ({model_name}) for RAG agent with quota management")
                 
                 # Create the base Gemini model
                 base_model = ChatGoogleGenerativeAI(
-                    model="gemini-2.5-flash",
+                    model=model_name,
                     google_api_key=google_api_key,
                     temperature=temperature,
                     streaming=False,
@@ -389,7 +390,7 @@ class PolicyRAGAgent:
                         self._base_llm = base_llm
                         self._quota_manager = quota_manager_instance  # Fixed: use _quota_manager
                         # Copy important attributes from base model
-                        self.model_name = base_llm.model_name if hasattr(base_llm, 'model_name') else "gemini-2.5-flash"
+                        self.model_name = base_llm.model_name if hasattr(base_llm, 'model_name') else os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
                         self.temperature = base_llm.temperature if hasattr(base_llm, 'temperature') else temperature
                     
                     def invoke(self, messages, **kwargs):

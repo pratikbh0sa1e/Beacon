@@ -236,44 +236,54 @@ class TextExtractionService:
         try:
             # Get OCR reader (lazy initialization)
             reader = get_ocr_reader()
+            if reader is None:
+                logger.warning("No OCR reader available — skipping OCR fallback")
+                return {'text': '', 'pages_processed': 0}
             
-            # Convert PDF pages to images
+            # Convert PDF pages to images (skip pages that already have native text)
             doc = fitz.open(pdf_path)
             total_pages = min(len(doc), self.max_pages_for_ocr)
             
             text_parts = []
             pages_processed = 0
             
-            for page_num in range(total_pages):
-                if progress_callback:
-                    progress_callback(
-                        'ocr',
-                        f'OCR processing: page {page_num + 1}/{total_pages}'
-                    )
-                
-                # Convert page to image
-                page = doc[page_num]
-                pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))  # 2x zoom for better OCR
-                img_data = pix.tobytes("png")
-                
-                # Use cloud OCR service
-                try:
-                    import tempfile
-                    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
-                        temp_file.write(img_data)
-                        temp_file.flush()
-                        
-                        ocr_result = reader.extract_text_from_image(temp_file.name)
-                        page_text = ocr_result.get("text", "")
-                        text_parts.append(page_text)
+            try:
+                for page_num in range(total_pages):
+                    page = doc[page_num]
+                    native_text = (page.get_text() or "").strip()
+                    if len(native_text) >= self.quality_threshold:
+                        text_parts.append(native_text)
                         pages_processed += 1
-                        
-                        os.unlink(temp_file.name)
-                except Exception as e:
-                    logger.error(f"OCR failed for page {page_num + 1}: {e}")
-                    # Continue with next page
-            
-            doc.close()
+                        continue
+
+                    if progress_callback:
+                        progress_callback(
+                            'ocr',
+                            f'OCR processing: page {page_num + 1}/{total_pages}'
+                        )
+                    
+                    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))
+                    img_data = pix.tobytes("png")
+                    temp_path = None
+                    try:
+                        import tempfile
+                        with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as temp_file:
+                            temp_path = temp_file.name
+                            temp_file.write(img_data)
+                            temp_file.flush()
+                        ocr_result = reader.extract_text_from_image(temp_path)
+                        page_text = (ocr_result.get("text") or "").strip()
+                        text_parts.append(page_text or native_text)
+                        pages_processed += 1
+                    except Exception as e:
+                        logger.error(f"OCR failed for page {page_num + 1}: {e}")
+                        if native_text:
+                            text_parts.append(native_text)
+                    finally:
+                        if temp_path and os.path.exists(temp_path):
+                            os.unlink(temp_path)
+            finally:
+                doc.close()
             
             full_text = '\n'.join(text_parts)
             
@@ -309,13 +319,20 @@ class TextExtractionService:
                 'is_acceptable': False
             }
         
+        import unicodedata
+
         # Calculate characters per page
         total_chars = len(text)
         chars_per_page = total_chars / page_count
         
-        # Calculate alphanumeric ratio
-        alphanumeric_chars = sum(1 for c in text if c.isalnum())
-        alphanumeric_ratio = alphanumeric_chars / total_chars if total_chars > 0 else 0.0
+        # Count Unicode letters/digits AND combining marks (Hindi/Devanagari matras!)
+        # over non-whitespace characters so valid Hindi & tabular PDFs aren't falsely flagged.
+        non_ws = [c for c in text if not c.isspace()]
+        valid_chars = sum(
+            1 for c in non_ws
+            if unicodedata.category(c)[0] in ("L", "N", "M")
+        )
+        alphanumeric_ratio = valid_chars / len(non_ws) if non_ws else 0.0
         
         # Determine if quality is acceptable
         is_acceptable = (
@@ -323,10 +340,10 @@ class TextExtractionService:
             alphanumeric_ratio >= self.char_ratio_threshold
         )
         
-        # Calculate overall score (0-100)
-        # Weight: 60% chars_per_page, 40% alphanumeric_ratio
-        chars_score = min(100, (chars_per_page / self.quality_threshold) * 60)
-        ratio_score = (alphanumeric_ratio / self.char_ratio_threshold) * 40
+        # Calculate overall score properly bounded to [0, 100]
+        # Weight: 60% chars_per_page, 40% valid-character ratio
+        chars_score = min(60.0, (chars_per_page / self.quality_threshold) * 60.0)
+        ratio_score = min(40.0, (alphanumeric_ratio / self.char_ratio_threshold) * 40.0)
         overall_score = chars_score + ratio_score
         
         return {

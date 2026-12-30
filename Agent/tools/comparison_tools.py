@@ -1,5 +1,6 @@
 """Policy comparison tools using LLM for structured analysis"""
 import logging
+import os
 from typing import List, Dict, Optional
 import google.generativeai as genai
 from datetime import datetime
@@ -20,7 +21,7 @@ class PolicyComparisonTool:
             google_api_key: Google API key for Gemini
         """
         genai.configure(api_key=google_api_key)
-        self.model = genai.GenerativeModel('gemini-2.5-flash')
+        self.model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
         logger.info("PolicyComparisonTool initialized with Gemini 2.5 Flash")
     
     def compare_policies(

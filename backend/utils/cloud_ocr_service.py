@@ -122,15 +122,21 @@ class CloudOCRService:
                         raise ValueError("Monthly OCR quota exceeded. Please try again next month.")
                 except Exception as e:
                     logger.error(f"Vision API failed: {e}")
+                    # Fall back to Gemini multimodal OCR (works with AI Studio keys)
+                    gemini_res = self._extract_with_gemini_vision(image_path, language)
+                    if gemini_res is not None:
+                        return gemini_res
                     # Fall back to Tesseract if available
                     if self.tesseract_available:
                         logger.info("Falling back to Tesseract OCR due to API error")
                         return self._extract_with_tesseract(image_path, language)
-                    else:
-                        raise ValueError(f"OCR service temporarily unavailable: {str(e)}")
+                    raise ValueError(f"OCR service temporarily unavailable: {str(e)}")
             
-            # Use Tesseract if Vision API not available
-            elif self.tesseract_available:
+            # Try Gemini multimodal OCR or Tesseract if Vision API not configured
+            gemini_res = self._extract_with_gemini_vision(image_path, language)
+            if gemini_res is not None:
+                return gemini_res
+            if self.tesseract_available:
                 return self._extract_with_tesseract(image_path, language)
             
             else:
@@ -166,7 +172,7 @@ class CloudOCRService:
             # Encode image to base64
             image_base64 = base64.b64encode(image_content).decode('utf-8')
             
-            # Prepare request
+            # Prepare request using DOCUMENT_TEXT_DETECTION for dense policy PDFs/tables
             request_data = {
                 "requests": [
                     {
@@ -175,8 +181,7 @@ class CloudOCRService:
                         },
                         "features": [
                             {
-                                "type": "TEXT_DETECTION",
-                                "maxResults": 1
+                                "type": "DOCUMENT_TEXT_DETECTION",
                             }
                         ],
                         "imageContext": {
@@ -195,22 +200,26 @@ class CloudOCRService:
             # Consume quota after successful API call
             self.quota_manager.consume_quota("vision_ocr", 1)
             
-            # Extract text from response
+            # Extract text and real page-level confidence from fullTextAnnotation
             if "responses" in result and result["responses"]:
                 response_data = result["responses"][0]
+                if response_data.get("error"):
+                    err = response_data["error"]
+                    raise ValueError(f"Vision API item error {err.get('code')}: {err.get('message')}")
                 
-                if "textAnnotations" in response_data and response_data["textAnnotations"]:
-                    # Get full text from first annotation
-                    full_text = response_data["textAnnotations"][0]["description"]
-                    
-                    # Calculate average confidence from all annotations
-                    confidences = []
-                    for annotation in response_data["textAnnotations"]:
-                        if "confidence" in annotation:
-                            confidences.append(annotation["confidence"])
-                    
-                    avg_confidence = sum(confidences) / len(confidences) if confidences else 0.9
-                    
+                full_anno = response_data.get("fullTextAnnotation")
+                if full_anno and full_anno.get("text"):
+                    full_text = full_anno["text"]
+                    page_confs = [
+                        p["confidence"]
+                        for p in full_anno.get("pages", [])
+                        if isinstance(p.get("confidence"), (int, float))
+                    ]
+                    avg_confidence = (
+                        round(sum(page_confs) / len(page_confs), 3)
+                        if page_confs
+                        else 0.9
+                    )
                     return {
                         "text": full_text.strip(),
                         "confidence": avg_confidence,
@@ -218,8 +227,16 @@ class CloudOCRService:
                         "language": language,
                         "word_count": len(full_text.split())
                     }
+                elif response_data.get("textAnnotations"):
+                    full_text = response_data["textAnnotations"][0]["description"]
+                    return {
+                        "text": full_text.strip(),
+                        "confidence": 0.9,
+                        "engine": "google-vision",
+                        "language": language,
+                        "word_count": len(full_text.split())
+                    }
                 else:
-                    # No text detected
                     return {
                         "text": "",
                         "confidence": 0.0,
@@ -235,6 +252,41 @@ class CloudOCRService:
         except Exception as e:
             logger.error(f"Google Cloud Vision API failed: {e}")
             raise ValueError(f"Vision API error: {str(e)}")
+
+    def _extract_with_gemini_vision(
+        self,
+        image_path: str,
+        language: str = "en"
+    ) -> Optional[Dict[str, Any]]:
+        """Fallback multimodal OCR using Gemini 2.5 Flash (works with AI Studio keys)."""
+        api_key = os.getenv("GOOGLE_API_KEY")
+        if not api_key:
+            return None
+        try:
+            import google.generativeai as genai
+            from PIL import Image
+
+            genai.configure(api_key=api_key)
+            model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+            model = genai.GenerativeModel(model_name)
+            with Image.open(image_path) as img:
+                prompt = (
+                    "Extract ALL text from this document image verbatim, preserving reading order, "
+                    "headings, bullet points, and tables (as Markdown tables). "
+                    "Do not summarize or add commentary. Output only the extracted text."
+                )
+                resp = model.generate_content([prompt, img], generation_config={"temperature": 0.0})
+            text = (resp.text or "").strip()
+            return {
+                "text": text,
+                "confidence": 0.92 if text else 0.0,
+                "engine": f"{model_name}-vision",
+                "language": language,
+                "word_count": len(text.split()),
+            }
+        except Exception as e:
+            logger.error(f"Gemini multimodal OCR fallback failed: {e}")
+            return None
     
     def _extract_with_tesseract(
         self,

@@ -124,9 +124,10 @@ class MetadataExtractor:
                     logger.warning("GOOGLE_API_KEY not found - Gemini unavailable")
                     return None
                 
-                logger.info("Initializing Gemini (gemini-2.5-flash) for metadata extraction")
+                model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+                logger.info(f"Initializing Gemini ({model_name}) for metadata extraction")
                 return ChatGoogleGenerativeAI(
-                    model="gemini-2.5-flash",
+                    model=model_name,
                     google_api_key=self.google_api_key,
                     temperature=0.1
                 )

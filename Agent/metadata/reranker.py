@@ -82,9 +82,10 @@ class DocumentReranker:
                     logger.warning("GOOGLE_API_KEY not found - Gemini unavailable")
                     return None
                 
-                logger.info("Initializing Gemini (gemini-2.5-flash) reranker with quota management")
+                model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+                logger.info(f"Initializing Gemini ({model_name}) reranker with quota management")
                 return ChatGoogleGenerativeAI(
-                    model="gemini-2.5-flash",
+                    model=model_name,
                     google_api_key=self.google_api_key,
                     temperature=0.1
                 )

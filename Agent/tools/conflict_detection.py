@@ -1,5 +1,6 @@
 """Conflict detection tools using semantic search and LLM analysis"""
 import logging
+import os
 from typing import List, Dict, Optional
 import google.generativeai as genai
 from datetime import datetime
@@ -27,7 +28,7 @@ class ConflictDetector:
             google_api_key: Google API key for Gemini
         """
         genai.configure(api_key=google_api_key)
-        self.model = genai.GenerativeModel('gemini-2.5-flash')
+        self.model = genai.GenerativeModel(os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite"))
         self.lazy_embedder = LazyEmbedder()
         self.pgvector_store = PGVectorStore()
         self.embedder = BGEEmbedder()

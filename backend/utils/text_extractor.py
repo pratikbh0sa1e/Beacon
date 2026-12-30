@@ -171,8 +171,66 @@ def extract_text_enhanced(file_path: str, file_type: str, use_ocr=True):
             'ocr_metadata': None
         }
     
-    # For PDF and images, use Cloud OCR Service if enabled
-    if use_ocr and file_type in ["pdf", "jpg", "jpeg", "png", "tiff", "bmp"]:
+    # For PDFs: extract native text per page and ONLY render+OCR scanned pages!
+    # (Never send raw PDF bytes directly to Vision images:annotate.)
+    if file_type == "pdf":
+        import tempfile
+        parts = []
+        ocr_pages = 0
+        ocr_service = None
+        last_ocr_meta = None
+        doc = fitz.open(file_path)
+        try:
+            for page in doc:
+                page_text = (page.get_text() or "").strip()
+                if len(page_text) >= 30 or not use_ocr:
+                    if page_text:
+                        parts.append(page_text)
+                    continue
+
+                if ocr_service is None:
+                    ocr_service = get_cloud_ocr()
+                if not ocr_service:
+                    if page_text:
+                        parts.append(page_text)
+                    continue
+
+                temp_path = None
+                try:
+                    pix = page.get_pixmap(dpi=200)
+                    with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
+                        temp_path = tf.name
+                        tf.write(pix.tobytes("png"))
+                    res = ocr_service.extract_text_from_image(temp_path, language="en")
+                    extracted = (res.get("text") or "").strip()
+                    if extracted:
+                        parts.append(extracted)
+                        ocr_pages += 1
+                        last_ocr_meta = res
+                    elif page_text:
+                        parts.append(page_text)
+                except Exception as e:
+                    print(f"OCR failed on PDF page {page.number + 1}: {e}")
+                    if page_text:
+                        parts.append(page_text)
+                finally:
+                    if temp_path and os.path.exists(temp_path):
+                        os.unlink(temp_path)
+        finally:
+            doc.close()
+
+        return {
+            'text': "\n\n".join(parts).strip(),
+            'is_scanned': ocr_pages > 0,
+            'ocr_metadata': (
+                {**(last_ocr_meta or {}), 'ocr_pages': ocr_pages}
+                if ocr_pages > 0
+                else None
+            ),
+        }
+
+    # For image files, run Cloud OCR Service (with Gemini multimodal fallback)
+    if use_ocr and file_type in ["jpg", "jpeg", "png", "tiff", "bmp"]:
         try:
             from backend.utils.cloud_ocr_service import get_ocr_service
             
@@ -186,12 +244,7 @@ def extract_text_enhanced(file_path: str, file_type: str, use_ocr=True):
             }
         except Exception as e:
             print(f"Cloud OCR extraction failed, falling back to legacy: {str(e)}")
-            # Fallback to legacy extraction
-            if file_type == "pdf":
-                text = extract_text_from_pdf(file_path)
-            else:
-                text = extract_text_from_image(file_path)
-                
+            text = extract_text_from_image(file_path)
             return {
                 'text': text,
                 'is_scanned': True,

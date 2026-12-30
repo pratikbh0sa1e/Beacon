@@ -197,7 +197,8 @@ def extract_amendment_with_llm(text: str, use_llm_fallback: bool = True) -> Amen
         import google.generativeai as genai
 
         genai.configure(api_key=api_key)
-        model = genai.GenerativeModel("gemini-2.5-flash")
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        model = genai.GenerativeModel(model_name)
         prompt = f"""Extract structured amendment metadata from this government policy/circular as STRICT JSON ONLY:
 {{
   "doc_nature": "PRINCIPAL|FULL_REVISION|AMENDMENT|CORRIGENDUM|CLARIFICATION|REPEAL_ORDER|EXTENSION",
