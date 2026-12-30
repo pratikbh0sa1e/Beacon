@@ -7,31 +7,21 @@ export const ActivityTracker = () => {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const events = [
-      "mousedown",
-      "keydown",
-      "scroll",
-      "touchstart",
-      "click",
-      "mousemove",
-    ];
-
+    // Only intentional user interactions (excludes passive mousemove)
+    const events = ["mousedown", "keydown", "scroll", "touchstart", "click"];
     let activityTimeout;
 
     const handleActivity = () => {
-      // Debounce activity updates to avoid too many calls
       clearTimeout(activityTimeout);
       activityTimeout = setTimeout(() => {
         updateActivity();
-      }, 1000); // Update activity at most once per second
+      }, 1500);
     };
 
-    // Add event listeners
     events.forEach((event) => {
       window.addEventListener(event, handleActivity, { passive: true });
     });
 
-    // Cleanup
     return () => {
       clearTimeout(activityTimeout);
       events.forEach((event) => {
@@ -40,5 +30,5 @@ export const ActivityTracker = () => {
     };
   }, [isAuthenticated, updateActivity]);
 
-  return null; // This component doesn't render anything
+  return null;
 };

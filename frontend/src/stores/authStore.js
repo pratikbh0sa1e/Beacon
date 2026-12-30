@@ -1,63 +1,56 @@
-// stores/authStore.js - Complete Auth Store with Session Management
+// stores/authStore.js - Unified Auth Store with accurate session & idle timeout management
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { decodeToken } from "../utils/jwt";
 
-const SESSION_TIMEOUT = 24 * 60 * 60 * 1000; // 24 hours in milliseconds
-const WARNING_TIME = 10 * 60 * 1000; // 10 minutes before timeout
+export const SESSION_TIMEOUT_MS = 24 * 60 * 60 * 1000; // 24 hours
+export const WARNING_TIME_MS = 10 * 60 * 1000; // 10 minutes before timeout
+export const WARNING_TIME_SECONDS = Math.floor(WARNING_TIME_MS / 1000);
 
-// Helper function to decode JWT
-const decodeToken = (token) => {
+let _storageListenerBound = false;
+
+const _clearLegacyKeys = () => {
   try {
-    const base64Url = token.split(".")[1];
-    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
-    const jsonPayload = decodeURIComponent(
-      atob(base64)
-        .split("")
-        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
-        .join("")
-    );
-    return JSON.parse(jsonPayload);
-  } catch (error) {
-    console.error("Error decoding token:", error);
-    return null;
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+  } catch {
+    // ignore storage errors
   }
 };
 
 export const useAuthStore = create(
   persist(
     (set, get) => ({
-      // State
       token: null,
       user: null,
       isAuthenticated: false,
       sessionTimer: null,
       warningTimer: null,
-      lastActivity: Date.now(),
+      lastActivity: null,
       showSessionWarning: false,
 
-      // ✅ Set authentication (called after login)
       setAuth: (token, user) => {
+        _clearLegacyKeys();
+        const now = Date.now();
         set({
           token,
           user,
           isAuthenticated: true,
-          lastActivity: Date.now(),
+          lastActivity: now,
           showSessionWarning: false,
         });
-
-        // Store in localStorage
-        localStorage.setItem("token", token);
-        localStorage.setItem("user", JSON.stringify(user));
-
-        // Start session timers
-        get().startSessionTimers();
+        get().startSessionTimers(SESSION_TIMEOUT_MS);
       },
 
-      // ✅ Logout
       logout: (reason) => {
-        const state = get();
-        state.clearSessionTimers();
+        get().clearSessionTimers();
+        _clearLegacyKeys();
+        try {
+          localStorage.removeItem("beacon-auth");
+        } catch {
+          // ignore
+        }
 
         set({
           token: null,
@@ -69,11 +62,6 @@ export const useAuthStore = create(
           showSessionWarning: false,
         });
 
-        // Clear localStorage
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-
-        // Show toast if reason provided
         if (reason && typeof window !== "undefined") {
           import("sonner").then(({ toast }) => {
             toast.warning(reason);
@@ -81,25 +69,23 @@ export const useAuthStore = create(
         }
       },
 
-      // ✅ Update user data
       updateUser: (userData) => {
-        set((state) => {
-          const updatedUser = { ...state.user, ...userData };
-          localStorage.setItem("user", JSON.stringify(updatedUser));
-          return { user: updatedUser };
-        });
+        set((state) => ({
+          user: state.user ? { ...state.user, ...userData } : userData,
+        }));
       },
 
-      // ✅ Refresh user data from API
+      setUser: (user) => {
+        set({ user });
+      },
+
       refreshUser: async () => {
         const token = get().token;
         if (!token) return;
 
         try {
           const response = await fetch(
-            `${
-              import.meta.env.VITE_API_URL || "http://localhost:8000"
-            }/auth/me`,
+            `${import.meta.env.VITE_API_URL || "http://localhost:8000"}/auth/me`,
             {
               headers: {
                 Authorization: `Bearer ${token}`,
@@ -110,68 +96,54 @@ export const useAuthStore = create(
           if (response.ok) {
             const userData = await response.json();
             get().setUser(userData);
+          } else if (response.status === 401 || response.status === 403) {
+            get().logout("Your session is no longer valid. Please sign in again.");
           }
         } catch (error) {
           console.error("Failed to refresh user data:", error);
         }
       },
 
-      // ✅ Set user data
-      setUser: (user) => {
-        set({ user });
-        localStorage.setItem("user", JSON.stringify(user));
-      },
+      isApproved: () => get().user?.approved === true,
+      hasRole: (role) => get().user?.role === role,
+      hasAnyRole: (roles) => roles.includes(get().user?.role),
 
-      // ✅ Check if user is approved
-      isApproved: () => {
-        const user = get().user;
-        return user?.approved === true;
-      },
-
-      // ✅ Check if user has specific role
-      hasRole: (role) => {
-        const user = get().user;
-        return user?.role === role;
-      },
-
-      // ✅ Check if user has any of the roles
-      hasAnyRole: (roles) => {
-        const user = get().user;
-        return roles.includes(user?.role);
-      },
-
-      // ✅ Update last activity timestamp
       updateActivity: () => {
         const state = get();
-        if (state.isAuthenticated) {
-          set({ lastActivity: Date.now(), showSessionWarning: false });
-          // Restart timers
-          state.clearSessionTimers();
-          state.startSessionTimers();
-        }
+        // Do NOT silently dismiss the expiry warning on ambient activity;
+        // user must explicitly click "Stay Logged In".
+        if (!state.isAuthenticated || state.showSessionWarning) return;
+
+        set({ lastActivity: Date.now() });
+        state.startSessionTimers(SESSION_TIMEOUT_MS);
       },
 
-      // ✅ Start session timeout timers
-      startSessionTimers: () => {
-        const state = get();
+      startSessionTimers: (remainingMs = SESSION_TIMEOUT_MS) => {
+        get().clearSessionTimers();
 
-        // Clear existing timers
-        state.clearSessionTimers();
+        if (remainingMs <= 0) {
+          get().logout("Session expired due to inactivity");
+          return;
+        }
 
-        // Warning timer (5 minutes before timeout)
-        const warningTimer = setTimeout(() => {
+        const warningDelay = remainingMs - WARNING_TIME_MS;
+        let warningTimer = null;
+
+        if (warningDelay <= 0) {
           set({ showSessionWarning: true });
-        }, SESSION_TIMEOUT - WARNING_TIME);
+        } else {
+          warningTimer = setTimeout(() => {
+            set({ showSessionWarning: true });
+          }, warningDelay);
+        }
 
-        // Logout timer (after full timeout)
         const sessionTimer = setTimeout(() => {
-          state.logout("Session expired due to inactivity");
-        }, SESSION_TIMEOUT);
+          get().logout("Session expired due to inactivity");
+        }, remainingMs);
 
         set({ sessionTimer, warningTimer });
       },
 
-      // ✅ Clear session timers
       clearSessionTimers: () => {
         const { sessionTimer, warningTimer } = get();
         if (sessionTimer) clearTimeout(sessionTimer);
@@ -179,49 +151,68 @@ export const useAuthStore = create(
         set({ sessionTimer: null, warningTimer: null });
       },
 
-      // ✅ Extend session (when user clicks "Stay Logged In")
       extendSession: () => {
-        get().updateActivity();
-        set({ showSessionWarning: false });
+        const now = Date.now();
+        set({ lastActivity: now, showSessionWarning: false });
+        get().startSessionTimers(SESSION_TIMEOUT_MS);
       },
 
-      // ✅ Initialize auth from storage
       initAuth: () => {
-        const token = localStorage.getItem("token");
-        const userStr = localStorage.getItem("user");
-
-        if (token && userStr) {
-          try {
-            // Check if token is expired
-            const decoded = decodeToken(token);
-            if (!decoded) {
+        // Cross-tab logout sync
+        if (typeof window !== "undefined" && !_storageListenerBound) {
+          _storageListenerBound = true;
+          window.addEventListener("storage", (e) => {
+            if (e.key === "beacon-auth" && !e.newValue && get().isAuthenticated) {
               get().logout();
-              return;
             }
+          });
+        }
 
-            const now = Date.now() / 1000;
-            if (decoded.exp && decoded.exp < now) {
-              get().logout("Session expired");
-              return;
-            }
+        // Single source of truth: persisted zustand state ("beacon-auth")
+        const state = get();
+        const token = state.token;
+        const user = state.user;
 
-            const user = JSON.parse(userStr);
-            set({
-              token,
-              user,
-              isAuthenticated: true,
-              lastActivity: Date.now(),
-            });
-
-            // Start session timers
-            get().startSessionTimers();
-
-            // Refresh user data from API to get latest info (including name)
-            get().refreshUser();
-          } catch (error) {
-            console.error("Auth initialization error:", error);
+        if (!token || !user) {
+          _clearLegacyKeys();
+          if (state.isAuthenticated) {
             get().logout();
           }
+          return;
+        }
+
+        try {
+          const decoded = decodeToken(token);
+          if (!decoded || (decoded.exp && decoded.exp * 1000 <= Date.now())) {
+            get().logout("Session expired. Please sign in again.");
+            return;
+          }
+
+          // Respect persisted lastActivity instead of resetting on reload
+          const last = state.lastActivity || Date.now();
+          const idleMs = Date.now() - last;
+          const remainingMs = Math.min(
+            SESSION_TIMEOUT_MS - idleMs,
+            decoded.exp ? decoded.exp * 1000 - Date.now() : SESSION_TIMEOUT_MS
+          );
+
+          if (remainingMs <= 0) {
+            get().logout("Session expired due to inactivity");
+            return;
+          }
+
+          set({
+            token,
+            user,
+            isAuthenticated: true,
+            lastActivity: last,
+          });
+
+          get().startSessionTimers(remainingMs);
+          get().refreshUser();
+        } catch (error) {
+          console.error("Auth initialization error:", error);
+          get().logout();
         }
       },
     }),
