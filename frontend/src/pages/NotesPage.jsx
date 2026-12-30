@@ -13,6 +13,7 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { notesAPI } from "../services/api";
+import { CardGridSkeleton } from "../components/common/Skeletons";
 import { Button } from "../components/ui/button";
 import {
   Card,
@@ -135,11 +136,19 @@ export const NotesPage = () => {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <StickyNote className="h-12 w-12 mx-auto mb-4 text-muted-foreground animate-pulse" />
-          <p className="text-muted-foreground">Loading notes...</p>
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold flex items-center gap-3">
+              <StickyNote className="h-8 w-8" />
+              My Notes
+            </h1>
+            <p className="text-muted-foreground mt-1">
+              Your personal study notes and annotations
+            </p>
+          </div>
         </div>
+        <CardGridSkeleton count={6} />
       </div>
     );
   }

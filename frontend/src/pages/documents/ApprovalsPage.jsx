@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import api from "../../services/api";
 import { useAuthStore } from "../../stores/authStore";
 import { toast } from "sonner";
+import { CardListSkeleton } from "../../components/common/Skeletons";
 import {
   CheckCircle,
   XCircle,
@@ -161,13 +162,16 @@ export const ApprovalsPage = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
-        <div className="text-center">
-          <Clock className="w-12 h-12 text-blue-500 animate-spin mx-auto mb-4" />
-          <p className="text-gray-600 dark:text-gray-400">
-            Loading documents...
+      <div className="max-w-7xl mx-auto py-8 px-4 space-y-6">
+        <div className="space-y-1.5">
+          <h1 className="text-3xl font-bold text-foreground">
+            Document Approvals
+          </h1>
+          <p className="text-muted-foreground">
+            Review and manage document approval requests
           </p>
         </div>
+        <CardListSkeleton count={4} />
       </div>
     );
   }

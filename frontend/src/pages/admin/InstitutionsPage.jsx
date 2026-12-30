@@ -14,6 +14,7 @@ import {
 import { institutionAPI } from "../../services/api";
 import { useAuthStore } from "../../stores/authStore";
 import { PageHeader } from "../../components/common/PageHeader";
+import { CardGridSkeleton } from "../../components/common/Skeletons";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Card, CardContent } from "../../components/ui/card";
@@ -430,6 +431,9 @@ export const InstitutionsPage = () => {
 
         {/* Tab Content */}
         <TabsContent value={activeTab} className="mt-0">
+          {loading ? (
+            <CardGridSkeleton count={6} />
+          ) : (
           <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
             <AnimatePresence>
               {filteredInstitutions.map((inst, index) => {
@@ -559,6 +563,7 @@ export const InstitutionsPage = () => {
               </div>
             )}
           </div>
+          )}
         </TabsContent>
       </Tabs>
 

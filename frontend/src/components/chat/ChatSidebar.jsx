@@ -344,14 +344,7 @@ export const ChatSidebar = ({ className }) => {
                         className="relative w-full"
                       >
                         <div className="flex items-start gap-1.5 w-full pr-12">
-                          <motion.div
-                            animate={{
-                              rotate: hoveredId === session.id ? 360 : 0,
-                              scale: hoveredId === session.id ? 1.1 : 1,
-                            }}
-                            transition={{ duration: 0.3 }}
-                            className="flex-shrink-0"
-                          >
+                          <div className="flex-shrink-0">
                             <MessageSquare
                               className={cn(
                                 "h-3.5 w-3.5 mt-0.5 transition-colors",
@@ -360,7 +353,7 @@ export const ChatSidebar = ({ className }) => {
                                   : "text-muted-foreground"
                               )}
                             />
-                          </motion.div>
+                          </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1 mb-0.5">
                               <p
@@ -450,45 +443,23 @@ export const ChatSidebar = ({ className }) => {
             </AnimatePresence>
 
             {sessions.length === 0 && !loading && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5 }}
-                className="text-center py-8 text-muted-foreground"
-              >
-                <motion.div
-                  animate={{
-                    rotate: [0, 10, -10, 0],
-                    scale: [1, 1.1, 1.1, 1],
-                  }}
-                  transition={{
-                    duration: 2,
-                    repeat: Infinity,
-                    repeatDelay: 3,
-                  }}
-                >
-                  <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                </motion.div>
+              <div className="text-center py-8 text-muted-foreground">
+                <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-50" />
                 <p className="text-sm font-medium">No chats yet</p>
                 <p className="text-xs mt-1">Create a new chat to get started</p>
-              </motion.div>
+              </div>
             )}
 
             {loading && sessions.length === 0 && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                className="text-center py-8 text-muted-foreground"
-              >
-                <motion.div
-                  animate={{ rotate: 360 }}
-                  transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-                  className="inline-block"
-                >
-                  <MessageSquare className="h-6 w-6 mx-auto mb-2" />
-                </motion.div>
-                <p className="text-sm">Loading chats...</p>
-              </motion.div>
+              <div className="space-y-2 py-2 px-1" role="status" aria-label="Loading chats">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-11 rounded-md bg-muted/60 animate-pulse"
+                  />
+                ))}
+                <span className="sr-only">Loading chats...</span>
+              </div>
             )}
           </div>
         </ScrollArea>
